@@ -96,6 +96,9 @@ function onOpen() {
       .addSeparator()
       .addItem('🔄 프로그램 업데이트 확인', 'upCheckAndUpdate')
       .addItem('↩️ 방금 업데이트 되돌리기', 'upRestoreBackup')
+      .addItem('🔧 업데이트 연결 점검', 'upDiagnose')
+      .addSeparator()
+      .addItem('ⓘ 프로그램 개발자 : 교사 백천재', 'showAboutInfo')
       .addToUi();
   } catch (e) {}
 
@@ -5137,7 +5140,7 @@ function resetCompleteSystemConfig() {
  *  - 처음 한 번: 구글 'Apps Script API' 켜기 + appsscript.json에 권한 2개 포함(설명서 ⑧)
  * ============================================================================ */
 
-var APP_VERSION = '2026-11-26.2';
+var APP_VERSION = '2026-11-26.3';
 
 var UPDATE_CFG = {
   REPO: 'KirmaBeatles/weekly-guide-release',
@@ -5276,12 +5279,13 @@ function upApiContent_(method, files) {
 function upExplainApiError_(code, text) {
   var msg = '';
   try { msg = JSON.parse(text).error.message || ''; } catch (e) { msg = String(text).slice(0, 200); }
+  var raw = '\n\n[구글이 보낸 원래 오류] (' + code + ') ' + String(msg).slice(0, 400);
   if (/has not been used|is disabled|SERVICE_DISABLED|not enabled|User has not enabled/i.test(msg)) {
     return '구글 "Apps Script API"가 꺼져 있습니다.\n① 아래 주소를 열고 ② [Google Apps Script API]를 [켬]으로 바꾼 뒤 ③ 몇 분 뒤 다시 눌러 주세요.\n' +
-      UPDATE_CFG.USER_SETTINGS_URL + '\n(학교 계정에서 관리자가 막아 두었으면 켤 수 없습니다. 그때는 선생님께 코드를 받아 직접 붙여넣어야 합니다.)';
+      UPDATE_CFG.USER_SETTINGS_URL + '\n(학교 계정에서 관리자가 막아 두었으면 켤 수 없습니다. 그때는 선생님께 코드를 받아 직접 붙여넣어야 합니다.)' + raw;
   }
   if (code === 401 || /insufficient|scope|invalid authentication|unauthenticated/i.test(msg)) {
-    return '이 파일에 업데이트 권한이 아직 없습니다.\n스크립트 편집기의 appsscript.json에 권한 2개(script.projects, script.external_request)를 넣고, 메뉴에서 아무 기능을 한 번 실행해 [권한 승인]을 해 주세요. (설명서 ⑧ 참고)\n(' + msg + ')';
+    return '이 파일에 업데이트 권한이 아직 없습니다.\n스크립트 편집기의 appsscript.json에 권한 2개(script.projects, script.external_request)를 넣고, 메뉴에서 아무 기능을 한 번 실행해 [권한 승인]을 해 주세요. (설명서 ⑧ 참고)\n(' + msg + ')' + raw;
   }
   return 'Apps Script API 오류 (' + code + '): ' + msg;
 }
@@ -5389,6 +5393,38 @@ function upRestoreBackup() {
   } catch (e) {
     ui.alert('되돌리지 못했습니다', e.message, ui.ButtonSet.OK);
   }
+}
+
+/** 메뉴: 업데이트 연결 점검 — GitHub 연결과 Apps Script API 읽기를 시험하고 구글의 원래 응답을 그대로 보여 줌 (읽기만 함) */
+function upDiagnose() {
+  var ui = SpreadsheetApp.getUi();
+  var lines = ['프로그램 버전: ' + APP_VERSION, '스크립트 ID: ' + ScriptApp.getScriptId()];
+  try {
+    var man = upReadManifest_();
+    lines.push('① GitHub 연결: 성공 (최신 버전 ' + man.version + ')');
+  } catch (e) {
+    lines.push('① GitHub 연결: 실패\n' + e.message);
+  }
+  try {
+    var res = UrlFetchApp.fetch('https://script.googleapis.com/v1/projects/' + ScriptApp.getScriptId() + '/content', {
+      method: 'get',
+      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+      muteHttpExceptions: true
+    });
+    var code = res.getResponseCode();
+    lines.push('② Apps Script API 읽기: 응답 코드 ' + code + (code === 200 ? ' (성공)' : '\n' + String(res.getContentText()).slice(0, 700)));
+  } catch (e2) {
+    lines.push('② Apps Script API 호출 실패\n' + e2.message);
+  }
+  ui.alert('업데이트 연결 점검', lines.join('\n\n'), ui.ButtonSet.OK);
+}
+
+/** 메뉴: 프로그램 소개 */
+function showAboutInfo() {
+  var ui = SpreadsheetApp.getUi();
+  ui.alert('주간학습안내 프로그램',
+    '프로그램 개발자 : 교사 백천재\n버전: ' + APP_VERSION + '\n\n학교 교육활동을 위해 사본을 만들어 자유롭게 쓸 수 있습니다.',
+    ui.ButtonSet.OK);
 }
 
 /** 도구 창 맨 아래 버전 표시용 */
