@@ -5137,7 +5137,7 @@ function resetCompleteSystemConfig() {
  *  - 처음 한 번: 구글 'Apps Script API' 켜기 + appsscript.json에 권한 2개 포함(설명서 ⑧)
  * ============================================================================ */
 
-var APP_VERSION = '2026-11-26.1';
+var APP_VERSION = '2026-11-26.2';
 
 var UPDATE_CFG = {
   REPO: 'KirmaBeatles/weekly-guide-release',
