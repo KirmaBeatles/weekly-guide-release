@@ -95,8 +95,6 @@ function onOpen() {
       .addItem('hwpx 양식 다시 등록하기', 'resetHwpxTemplateFromMenu')
       .addSeparator()
       .addItem('🔄 프로그램 업데이트 확인', 'upCheckAndUpdate')
-      .addItem('↩️ 방금 업데이트 되돌리기', 'upRestoreBackup')
-      .addItem('🔧 업데이트 연결 점검', 'upDiagnose')
       .addSeparator()
       .addItem('ⓘ 프로그램 개발자 : 교사 백천재', 'showAboutInfo')
       .addToUi();
@@ -417,16 +415,19 @@ function mnManualSections_() {
     {
       title: '⑧ 프로그램 업데이트 — 개발자가 고친 내용을 내 파일에 받기',
       rows: [
-        ['업데이트 방법', '주차 탭 아래 [업데이트] 버튼\n메뉴 [🔄 프로그램 업데이트 확인]',
-          '• 새 버전이 있으면 바뀐 내용이 먼저 보이고, [예]를 누르면 코드가 교체됩니다. 시간표와 설정은 그대로 남습니다.\n' +
-          '• 업데이트 뒤에는 열려 있는 도구 창을 닫고 브라우저 새로고침(F5)을 한 번 해 주세요.'],
+        ['새 버전 확인', '주차 탭 아래 [업데이트] 버튼\n메뉴 [🔄 프로그램 업데이트 확인]\n도구 창 맨 아래',
+          '• 새 버전이 있으면 바뀐 내용과 [업데이트 도우미] 창이 열립니다. 도구 창을 열면 새 버전이 있다고 알려 주기도 합니다.\n' +
+          '• 도구 창 맨 아래와 메뉴 [ⓘ 프로그램 개발자]에서 지금 버전을 볼 수 있습니다.'],
+        ['바꾸는 방법', '[업데이트 도우미] 창',
+          '• 창을 열어 둔 채 메뉴 [확장 프로그램] → [Apps Script]를 엽니다.\n' +
+          '• 노란색으로 표시된 파일마다 [복사]를 누르고, Apps Script에서 같은 파일을 눌러 Ctrl+A → Ctrl+V로 통째로 바꾼 뒤 Ctrl+S로 저장합니다.\n' +
+          '• 끝나면 스프레드시트를 새로고침(F5)합니다. 시간표와 설정은 그대로 남습니다.'],
+        ['꼭 해야 하나요?', '',
+          '• 아니요. 업데이트는 선택입니다. 지금 사용하는 데 문제가 없거나, Apps Script를 다루기 어려우시면 업데이트하지 않으셔도 됩니다.\n' +
+          '• 새 버전은 오류를 고치거나 기능을 더한 것이라, 필요하다고 느낄 때만 하시면 됩니다.'],
         ['처음 한 번', '[업데이트]를 처음 누를 때',
-          '• 새 권한(스크립트 관리·외부 연결) 승인 창이 한 번 뜹니다. 승인해 주세요.\n' +
-          '• 구글 [Apps Script API]가 꺼져 있다고 나오면 https://script.google.com/home/usersettings 에서 [Google Apps Script API]를 [켬]으로 바꾼 뒤 몇 분 뒤 다시 누릅니다.\n' +
-          '• 학교(워크스페이스) 계정에서 관리자가 막아 두었으면 켤 수 없습니다. 그때는 개발자에게 최신 코드를 받아 직접 붙여넣어야 합니다.'],
-        ['잘못되었을 때', '메뉴 [↩️ 방금 업데이트 되돌리기]',
-          '• 업데이트 직전 코드가 [_코드백업] 숨은 탭에 저장됩니다. 메뉴로 한 번 되돌릴 수 있습니다.\n' +
-          '• [_코드백업] 탭은 지우지 마세요. 다음 업데이트 때 자동으로 새 백업으로 바뀝니다.']
+          '• 외부 연결(GitHub에서 새 버전 확인) 권한 승인 창이 한 번 뜹니다. 승인해 주세요.\n' +
+          '• 새 버전 확인과 복사만 자동이고, 코드를 바꾸는 붙여넣기는 선생님이 직접 합니다. (구글이 스크립트가 스스로 코드를 고치는 것을 막아 두었기 때문입니다.)']
       ]
     }
   ];
@@ -5133,27 +5134,27 @@ function resetCompleteSystemConfig() {
 }
 
 /* ============================================================================
- *  9. 프로그램 업데이트 (GitHub 배포 저장소의 최신 코드를 받아 이 파일의 스크립트를 교체)
- *  - 메뉴·시트 버튼·도구 창에서 [업데이트]를 누르면 version.json과 코드 파일을 받아
- *    문법 검사 → 현재 코드 백업([_코드백업] 탭) → Apps Script API로 교체
- *  - 시간표·설정 데이터는 시트와 문서 속성에 있으므로 코드를 바꿔도 그대로 남음
- *  - 처음 한 번: 구글 'Apps Script API' 켜기 + appsscript.json에 권한 2개 포함(설명서 ⑧)
+ *  9. 프로그램 새 버전 알림 + 업데이트 도우미 (GitHub 배포 저장소 기준)
+ *  - GitHub의 version.json을 읽어 새 버전이 있는지 알려 주고, [업데이트 도우미] 창에서
+ *    파일별 [복사] 버튼으로 새 코드를 클립보드에 담아 줌. 선생님은 Apps Script 편집기에 붙여넣기만 하면 됨.
+ *  - (구글이 스크립트 스스로 코드를 고치는 것을 기본 프로젝트에서는 막아서, 자동 교체는 쓰지 않음)
  * ============================================================================ */
 
-var APP_VERSION = '2026-11-26.3';
+var APP_VERSION = '2026-11-26.4';
 
 var UPDATE_CFG = {
   REPO: 'KirmaBeatles/weekly-guide-release',
   BRANCH: 'main',
   MANIFEST: 'version.json',
-  BACKUP_SHEET: '_코드백업',
-  CHUNK: 40000,
-  USER_SETTINGS_URL: 'https://script.google.com/home/usersettings',
-  NEED_SCOPES: [
-    'https://www.googleapis.com/auth/script.projects',
-    'https://www.googleapis.com/auth/script.external_request'
-  ],
-  BTN_FN: 'upCheckAndUpdate'
+  BTN_FN: 'upCheckAndUpdate',
+  OPTIONAL_NOTE: '※ 업데이트는 선택입니다. 지금 사용하는 데 문제가 없거나, Apps Script를 다루기 어려우시면 업데이트하지 않으셔도 됩니다.',
+  FALLBACK_SINCE: '2026-11-26.1',   // version.json에 since가 없는 파일은 첫 배포 때부터 있던 것으로 봄
+  FILE_LABELS: {
+    'Code': '메인 코드 (Code.gs)',
+    'Grade12Hwpx': '1~2학년 hwpx 코드 (편집기에서 예전 g12 · 저학년 이름의 파일)',
+    'TimetableSidebar': '도구 창 화면 (TimetableSidebar.html)',
+    'appsscript': '권한 설정 (appsscript.json — 안 보이면 ⚙ 프로젝트 설정 → "appsscript.json 매니페스트 파일 표시" 체크)'
+  }
 };
 
 /** GitHub 원본(raw) 주소. 뒤의 ?t= 는 오래된 캐시를 피하기 위한 값 */
@@ -5194,11 +5195,6 @@ function upReadManifest_() {
   if (!man || !man.version || !man.files || !man.files.length) {
     throw new Error('version.json 형식이 올바르지 않습니다.');
   }
-  man.files.forEach(function (f) {
-    if (!f.name || !f.path || ['SERVER_JS', 'HTML', 'JSON'].indexOf(f.type) < 0) {
-      throw new Error('version.json의 파일 목록이 올바르지 않습니다. (' + JSON.stringify(f) + ')');
-    }
-  });
   return man;
 }
 
@@ -5212,153 +5208,15 @@ function upCheckInfo() {
       latest: man.version,
       hasUpdate: upCompareVersions_(APP_VERSION, man.version) < 0,
       notes: man.notes || [],
-      date: man.date || ''
+      date: man.date || '',
+      optionalNote: UPDATE_CFG.OPTIONAL_NOTE
     };
   } catch (e) {
     return { ok: false, current: APP_VERSION, message: e.message };
   }
 }
 
-/** 받아 온 파일이 쓸 만한지 검사: 비어 있지 않은지, 문법 오류가 없는지, 필요한 권한과 함수가 있는지 */
-function upValidateFiles_(files) {
-  var names = {};
-  var serverSrc = '';
-  files.forEach(function (f) {
-    if (!f.source || !String(f.source).replace(/\s/g, '')) throw new Error(f.name + ' 파일 내용이 비어 있습니다.');
-    names[f.name] = true;
-    if (f.type === 'SERVER_JS') {
-      try {
-        new Function(f.source);   // 실행하지 않고 문법만 확인
-      } catch (e) {
-        throw new Error(f.name + ' 파일에 문법 오류가 있어 업데이트를 중단했습니다: ' + e.message);
-      }
-      serverSrc += '\n' + f.source;
-    }
-    if (f.type === 'JSON' && f.name === 'appsscript') {
-      var mf;
-      try { mf = JSON.parse(f.source); } catch (e2) { throw new Error('appsscript.json이 올바른 JSON이 아닙니다.'); }
-      if (mf.oauthScopes) {
-        UPDATE_CFG.NEED_SCOPES.forEach(function (sc) {
-          if (mf.oauthScopes.indexOf(sc) < 0) {
-            throw new Error('새 appsscript.json에 업데이트에 필요한 권한이 빠져 있어 중단했습니다: ' + sc);
-          }
-        });
-      }
-    }
-  });
-  if (!names['appsscript']) throw new Error('appsscript.json 파일이 목록에 없습니다.');
-  ['onOpen', 'upApplyUpdate', 'upCheckAndUpdate'].forEach(function (fn) {
-    if (!new RegExp('function\\s+' + fn + '\\s*\\(').test(serverSrc)) {
-      throw new Error('받은 코드에 ' + fn + ' 함수가 없어 중단했습니다. (업데이트 기능이 사라지는 것을 막기 위함)');
-    }
-  });
-  var re = /createHtmlOutputFromFile\(\s*'([^']+)'\s*\)/g, m;
-  while ((m = re.exec(serverSrc)) !== null) {
-    if (!names[m[1]]) throw new Error('코드가 쓰는 화면 파일(' + m[1] + ')이 목록에 없어 중단했습니다.');
-  }
-}
-
-/** Apps Script API로 이 스크립트의 파일 목록 읽기(GET) / 통째로 교체(PUT) */
-function upApiContent_(method, files) {
-  var url = 'https://script.googleapis.com/v1/projects/' + ScriptApp.getScriptId() + '/content';
-  var opt = {
-    method: method,
-    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
-    muteHttpExceptions: true
-  };
-  if (files) {
-    opt.contentType = 'application/json';
-    opt.payload = JSON.stringify({ files: files });
-  }
-  var res = UrlFetchApp.fetch(url, opt);
-  var code = res.getResponseCode(), text = res.getContentText();
-  if (code >= 200 && code < 300) return JSON.parse(text);
-  throw new Error(upExplainApiError_(code, text));
-}
-
-function upExplainApiError_(code, text) {
-  var msg = '';
-  try { msg = JSON.parse(text).error.message || ''; } catch (e) { msg = String(text).slice(0, 200); }
-  var raw = '\n\n[구글이 보낸 원래 오류] (' + code + ') ' + String(msg).slice(0, 400);
-  if (/has not been used|is disabled|SERVICE_DISABLED|not enabled|User has not enabled/i.test(msg)) {
-    return '구글 "Apps Script API"가 꺼져 있습니다.\n① 아래 주소를 열고 ② [Google Apps Script API]를 [켬]으로 바꾼 뒤 ③ 몇 분 뒤 다시 눌러 주세요.\n' +
-      UPDATE_CFG.USER_SETTINGS_URL + '\n(학교 계정에서 관리자가 막아 두었으면 켤 수 없습니다. 그때는 선생님께 코드를 받아 직접 붙여넣어야 합니다.)' + raw;
-  }
-  if (code === 401 || /insufficient|scope|invalid authentication|unauthenticated/i.test(msg)) {
-    return '이 파일에 업데이트 권한이 아직 없습니다.\n스크립트 편집기의 appsscript.json에 권한 2개(script.projects, script.external_request)를 넣고, 메뉴에서 아무 기능을 한 번 실행해 [권한 승인]을 해 주세요. (설명서 ⑧ 참고)\n(' + msg + ')' + raw;
-  }
-  return 'Apps Script API 오류 (' + code + '): ' + msg;
-}
-
-/** 지금 코드를 [_코드백업] 탭에 저장 (되돌리기용). 파일 내용은 4만 자씩 잘라 'x'를 앞에 붙여 저장 */
-function upWriteBackup_(files, version) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var sh = ss.getSheetByName(UPDATE_CFG.BACKUP_SHEET) || ss.insertSheet(UPDATE_CFG.BACKUP_SHEET);
-  sh.clear();
-  var stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss');
-  var rows = [['x' + version, 'x' + stamp, '', ''], ['파일명', '종류', '조각', '내용']];
-  files.forEach(function (f) {
-    var src = f.source || '';
-    var n = Math.max(1, Math.ceil(src.length / UPDATE_CFG.CHUNK));
-    for (var i = 0; i < n; i++) {
-      rows.push([f.name, f.type, String(i), 'x' + src.substring(i * UPDATE_CFG.CHUNK, (i + 1) * UPDATE_CFG.CHUNK)]);
-    }
-  });
-  sh.getRange(1, 1, rows.length, 4).setNumberFormat('@').setValues(rows);
-  try { sh.hideSheet(); } catch (e) {}
-}
-
-function upReadBackup_() {
-  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(UPDATE_CFG.BACKUP_SHEET);
-  if (!sh || sh.getLastRow() < 3) return null;
-  var vals = sh.getRange(1, 1, sh.getLastRow(), 4).getValues();
-  var files = [], byKey = {};
-  for (var r = 2; r < vals.length; r++) {
-    var name = String(vals[r][0]), type = String(vals[r][1]);
-    if (!name || !type) continue;
-    if (!byKey[name]) { byKey[name] = { name: name, type: type, source: '' }; files.push(byKey[name]); }
-    byKey[name].source += String(vals[r][3]).substring(1);
-  }
-  return { version: String(vals[0][0]).substring(1), time: String(vals[0][1]).substring(1), files: files };
-}
-
-/** 코드 교체 본체 (도구 창·메뉴 공통). 결과를 {ok, message}로 돌려줌 */
-function upApplyUpdate() {
-  var lock = LockService.getDocumentLock();
-  if (!lock.tryLock(15000)) {
-    return { ok: false, message: '다른 작업이 진행 중입니다. 잠시 뒤 다시 눌러 주세요.' };
-  }
-  try {
-    var man = upReadManifest_();
-    if (upCompareVersions_(APP_VERSION, man.version) >= 0) {
-      return { ok: true, message: '이미 최신 버전입니다. (' + APP_VERSION + ')' };
-    }
-    var files = man.files.map(function (f) {
-      return { name: f.name, type: f.type, source: upFetchText_(f.path) };
-    });
-    upValidateFiles_(files);
-
-    var current = upApiContent_('get').files || [];
-    upWriteBackup_(current, APP_VERSION);
-
-    var newNames = {};
-    files.forEach(function (f) { newNames[f.name] = true; });
-    var removed = current.filter(function (f) { return !newNames[f.name]; }).map(function (f) { return f.name; });
-
-    upApiContent_('put', files);
-    var msg = '업데이트했습니다. (' + APP_VERSION + ' → ' + man.version + ')\n' +
-      '열려 있는 도구 창을 닫고, 브라우저 새로고침(F5)을 한 번 해 주세요.\n' +
-      '문제가 생기면 메뉴 [↩️ 방금 업데이트 되돌리기]로 이전 코드로 돌아갑니다.';
-    if (removed.length) msg += '\n(새 목록에 없어 지워진 파일: ' + removed.join(', ') + ' — 백업에 남아 있습니다)';
-    return { ok: true, updated: true, message: msg };
-  } catch (e) {
-    return { ok: false, message: e.message };
-  } finally {
-    lock.releaseLock();
-  }
-}
-
-/** 메뉴·시트 버튼: 새 버전을 확인하고 물어본 뒤 업데이트 */
+/** 메뉴·시트 버튼: 새 버전을 확인하고, 있으면 업데이트 도우미 창을 엶 */
 function upCheckAndUpdate() {
   var ui = SpreadsheetApp.getUi();
   var info = upCheckInfo();
@@ -5371,52 +5229,44 @@ function upCheckAndUpdate() {
   var ans = ui.alert('새 버전이 있습니다',
     '현재: ' + info.current + '\n최신: ' + info.latest + (info.date ? ' (' + info.date + ')' : '') + '\n\n' +
     (notes ? '바뀐 내용\n' + notes + '\n\n' : '') +
-    '업데이트하면 프로그램 코드가 교체됩니다. 시간표와 설정은 그대로 남고,\n이전 코드는 자동으로 백업됩니다.\n\n지금 업데이트할까요?',
+    UPDATE_CFG.OPTIONAL_NOTE + '\n\n업데이트 도우미 창을 열까요? (새 코드를 복사해 Apps Script에 붙여넣는 방법을 안내합니다)',
     ui.ButtonSet.YES_NO);
   if (ans !== ui.Button.YES) return;
-  SpreadsheetApp.getActiveSpreadsheet().toast('업데이트 중입니다. 잠시만 기다려 주세요...', '업데이트', 30);
-  var res = upApplyUpdate();
-  ui.alert(res.ok ? '업데이트 완료' : '업데이트하지 못했습니다', res.message, ui.ButtonSet.OK);
+  upOpenUpdateHelper();
 }
 
-/** 메뉴: 바로 앞 백업(_코드백업 탭)으로 코드 되돌리기 */
-function upRestoreBackup() {
-  var ui = SpreadsheetApp.getUi();
-  var bk = upReadBackup_();
-  if (!bk || !bk.files.length) { ui.alert('되돌릴 백업이 없습니다.'); return; }
-  var ans = ui.alert('이전 코드로 되돌리기',
-    '백업된 코드: ' + bk.version + ' (' + bk.time + ')\n지금 코드를 이 백업으로 바꿉니다. 계속할까요?', ui.ButtonSet.YES_NO);
-  if (ans !== ui.Button.YES) return;
-  try {
-    upApiContent_('put', bk.files);
-    ui.alert('되돌렸습니다', '브라우저 새로고침(F5)을 한 번 해 주세요.', ui.ButtonSet.OK);
-  } catch (e) {
-    ui.alert('되돌리지 못했습니다', e.message, ui.ButtonSet.OK);
-  }
+/** 도구 창·메뉴: [업데이트 도우미] 창 열기 (바뀐 내용 + 파일별 복사 버튼) */
+function upOpenUpdateHelper() {
+  var man = upReadManifest_();
+  var files = man.files.map(function (f) {
+    var since = f.since || UPDATE_CFG.FALLBACK_SINCE;
+    return {
+      name: f.name,
+      path: f.path,
+      label: UPDATE_CFG.FILE_LABELS[f.name] || f.path,
+      needed: upCompareVersions_(APP_VERSION, since) < 0
+    };
+  });
+  var state = {
+    current: APP_VERSION,
+    latest: man.version,
+    date: man.date || '',
+    notes: man.notes || [],
+    optionalNote: UPDATE_CFG.OPTIONAL_NOTE,
+    files: files
+  };
+  var json = JSON.stringify(state).replace(/</g, '\\u003c');
+  var html = HtmlService.createHtmlOutput(UPDATE_HELPER_HTML.replace('__STATE__', function () { return json; }))
+    .setWidth(560).setHeight(640);
+  SpreadsheetApp.getUi().showModelessDialog(html, '프로그램 업데이트 도우미');
 }
 
-/** 메뉴: 업데이트 연결 점검 — GitHub 연결과 Apps Script API 읽기를 시험하고 구글의 원래 응답을 그대로 보여 줌 (읽기만 함) */
-function upDiagnose() {
-  var ui = SpreadsheetApp.getUi();
-  var lines = ['프로그램 버전: ' + APP_VERSION, '스크립트 ID: ' + ScriptApp.getScriptId()];
-  try {
-    var man = upReadManifest_();
-    lines.push('① GitHub 연결: 성공 (최신 버전 ' + man.version + ')');
-  } catch (e) {
-    lines.push('① GitHub 연결: 실패\n' + e.message);
-  }
-  try {
-    var res = UrlFetchApp.fetch('https://script.googleapis.com/v1/projects/' + ScriptApp.getScriptId() + '/content', {
-      method: 'get',
-      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
-      muteHttpExceptions: true
-    });
-    var code = res.getResponseCode();
-    lines.push('② Apps Script API 읽기: 응답 코드 ' + code + (code === 200 ? ' (성공)' : '\n' + String(res.getContentText()).slice(0, 700)));
-  } catch (e2) {
-    lines.push('② Apps Script API 호출 실패\n' + e2.message);
-  }
-  ui.alert('업데이트 연결 점검', lines.join('\n\n'), ui.ButtonSet.OK);
+/** 도우미 창에서 호출: 배포 목록에 있는 파일 한 개의 내용을 GitHub에서 받아 돌려줌 */
+function upGetFileText(path) {
+  var man = upReadManifest_();
+  var ok = man.files.some(function (f) { return f.path === path; });
+  if (!ok) throw new Error('배포 목록에 없는 파일입니다: ' + path);
+  return upFetchText_(path);
 }
 
 /** 메뉴: 프로그램 소개 */
@@ -5449,6 +5299,105 @@ function sbEnsureUpdateButton_(sh, force) {
     try { img2.setAltTextTitle('업데이트'); img2.setAltTextDescription(APP_CFG.BTN_MARK); } catch (e3) {}
   } catch (err) {}
 }
+
+/** [업데이트 도우미] 창 화면 (__STATE__ 자리에 JSON이 들어감) */
+var UPDATE_HELPER_HTML = `<!DOCTYPE html>
+<html><head><base target="_top"><meta charset="utf-8">
+<style>
+  body { font-family: "Malgun Gothic","Apple SD Gothic Neo",sans-serif; font-size: 13px; margin: 0; padding: 14px; color: #202124; line-height: 1.5; }
+  h2 { font-size: 16px; margin: 0 0 2px 0; }
+  .ver { color: #5f6368; margin-bottom: 6px; }
+  .optional { background: #fff8e1; border: 1px solid #f0d58a; border-radius: 8px; padding: 8px 12px; margin: 8px 0; font-weight: 700; color: #7a5200; }
+  .notes { background: #f1f6ff; border: 1px solid #c6dafc; border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
+  .notes div { margin: 2px 0; }
+  ol { padding-left: 20px; margin: 8px 0 10px 0; }
+  li { margin: 3px 0; }
+  .file { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid #e0e3e7; border-radius: 8px; padding: 8px 10px; margin: 6px 0; }
+  .file.need { border-color: #f0b429; background: #fffaf0; }
+  .nm { font-weight: 700; }
+  .sub { font-size: 11px; color: #5f6368; margin-top: 2px; }
+  .sub.need { color: #b06000; font-weight: 700; }
+  button { border: 0; border-radius: 6px; background: #1f3b63; color: #fff; font-weight: 700; padding: 7px 14px; cursor: pointer; white-space: nowrap; }
+  button:disabled { background: #bdc1c6; cursor: wait; }
+  button.done { background: #188038; }
+  textarea { width: 100%; height: 90px; font-size: 11px; margin-top: 6px; display: none; box-sizing: border-box; }
+  .foot { margin-top: 10px; font-size: 11px; color: #5f6368; }
+</style></head>
+<body>
+  <h2>새 버전으로 바꾸기</h2>
+  <div class="ver" id="ver"></div>
+  <div class="optional" id="optional"></div>
+  <div class="notes" id="notes"></div>
+  <ol>
+    <li>이 창은 열어 둔 채, 스프레드시트 메뉴 <b>[확장 프로그램] → [Apps Script]</b> 를 엽니다. (새 탭이 열립니다)</li>
+    <li>아래 <b>노란색 파일</b>마다 [복사]를 누르고, Apps Script 왼쪽 파일 목록에서 같은 파일을 눌러 <b>Ctrl+A → Ctrl+V</b>로 통째로 바꾼 뒤 <b>Ctrl+S</b>로 저장합니다.</li>
+    <li>끝나면 이 스프레드시트를 새로고침(F5)하세요.</li>
+  </ol>
+  <div id="files"></div>
+  <div class="foot">※ 시간표와 설정은 코드를 바꿔도 그대로 남습니다. 노란색이 아닌 파일은 이번에 바뀌지 않았으니 건너뛰어도 됩니다.</div>
+<script>
+  var STATE = __STATE__;
+  var TEXTS = {};
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+
+  document.getElementById('ver').textContent = '현재 ' + STATE.current + '  →  최신 ' + STATE.latest + (STATE.date ? ' (' + STATE.date + ')' : '');
+  document.getElementById('optional').textContent = STATE.optionalNote;
+  document.getElementById('notes').innerHTML = (STATE.notes.length ? '<b>바뀐 내용</b>' + STATE.notes.map(function (n) { return '<div>• ' + esc(n) + '</div>'; }).join('') : '<b>바뀐 내용이 적혀 있지 않습니다.</b>');
+
+  var box = document.getElementById('files');
+  STATE.files.forEach(function (f, i) {
+    var row = document.createElement('div');
+    row.innerHTML =
+      '<div class="file' + (f.needed ? ' need' : '') + '">' +
+        '<div><div class="nm">' + esc(f.label) + '</div>' +
+        '<div class="sub' + (f.needed ? ' need' : '') + '">' + (f.needed ? '이번에 바뀜 — 붙여넣기 필요' : '이번에 바뀌지 않음 — 건너뛰어도 됨') + '</div></div>' +
+        '<button id="btn' + i + '" disabled>불러오는 중…</button>' +
+      '</div><textarea id="ta' + i + '" readonly></textarea>';
+    box.appendChild(row);
+    document.getElementById('btn' + i).onclick = function () { copyFile(i); };
+    google.script.run
+      .withSuccessHandler(function (text) {
+        TEXTS[i] = text;
+        var b = document.getElementById('btn' + i);
+        b.disabled = false; b.textContent = '복사';
+      })
+      .withFailureHandler(function (err) {
+        var b = document.getElementById('btn' + i);
+        b.textContent = '불러오기 실패'; b.title = err && err.message ? err.message : '';
+      })
+      .upGetFileText(f.path);
+  });
+
+  function markDone(i) {
+    var b = document.getElementById('btn' + i);
+    b.classList.add('done'); b.textContent = '복사됨 ✓ (' + TEXTS[i].length.toLocaleString() + '자)';
+  }
+  function showFallback(i) {
+    var ta = document.getElementById('ta' + i);
+    ta.style.display = 'block'; ta.value = TEXTS[i]; ta.focus(); ta.select();
+    var b = document.getElementById('btn' + i);
+    b.textContent = '아래 칸에서 Ctrl+C';
+  }
+  function copyFile(i) {
+    var t = TEXTS[i];
+    if (t == null) return;
+    var ok = false;
+    try {
+      var tmp = document.createElement('textarea');
+      tmp.value = t; tmp.style.position = 'fixed'; tmp.style.opacity = '0';
+      document.body.appendChild(tmp); tmp.focus(); tmp.select();
+      ok = document.execCommand('copy');
+      document.body.removeChild(tmp);
+    } catch (e) { ok = false; }
+    if (ok) { markDone(i); return; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(t).then(function () { markDone(i); }, function () { showFallback(i); });
+    } else {
+      showFallback(i);
+    }
+  }
+</script>
+</body></html>`;
 
 /** 시트 위 버튼 그림 (둥근 남색 버튼, 표시 크기의 2배 해상도 PNG를 base64로 담음) */
 var BTN_IMG = {

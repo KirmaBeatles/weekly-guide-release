@@ -1524,7 +1524,7 @@
         const info = await runGas('upCheckInfo');
         if (info && info.ok && info.hasUpdate) {
           const box = document.getElementById('updNotice');
-          box.textContent = '새 버전이 있습니다 (' + info.latest + '). 위 [업데이트 확인]을 눌러 주세요.';
+          box.textContent = '새 버전이 있습니다 (' + info.latest + '). 필요하면 위 [업데이트 확인]을 눌러 주세요. (선택 사항)';
           box.style.display = 'block';
         }
       } catch (e) { /* 확인 실패는 조용히 넘김 */ }
@@ -1539,16 +1539,13 @@
         if (!info.hasUpdate) { alert('최신 버전입니다.\n현재 버전: ' + info.current); return; }
         const ok = confirm('새 버전이 있습니다.\n현재: ' + info.current + '\n최신: ' + info.latest +
           updNotesText_(info) +
-          '\n\n업데이트하면 프로그램 코드가 교체됩니다. 시간표와 설정은 그대로 남고, 이전 코드는 자동 백업됩니다.\n지금 업데이트할까요?');
+          '\n\n' + info.optionalNote +
+          '\n\n[업데이트 도우미] 창을 열까요? (새 코드를 복사해서 Apps Script에 붙여넣는 방법을 안내합니다)');
         if (!ok) return;
-        setBusy(true, '업데이트 중입니다. 잠시만 기다려 주세요...');
-        const res = await runGas('upApplyUpdate');
-        setBusy(false);
-        alert(res.message);
+        await runGas('upOpenUpdateHelper');
       } catch (err) {
         alert('업데이트 오류: ' + err.message);
       } finally {
-        setBusy(false);
         btn.disabled = false;
       }
     }
