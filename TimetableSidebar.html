@@ -1,0 +1,1582 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>설치형 주간학습안내 도구</title>
+  <style>
+    :root {
+      --navy: #1f3b63;
+      --blue: #1f6fd1;
+      --sky: #0288d1;
+      --green: #137333;
+      --purple: #5e35b1;
+      --red: #c5221f;
+      --danger: #d93025;
+      --bg: #f8f9fa;
+      --card: #ffffff;
+      --border: #dadce0;
+      --text: #202124;
+      --muted: #5f6368;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+      font-size: 13px;
+      color: var(--text);
+      background: var(--bg);
+      margin: 0;
+      padding: 10px;
+      line-height: 1.45;
+    }
+    .nav-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .nav-tab {
+      background: #e8eaed;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 8px 6px;
+      font-size: 12px;
+      font-weight: bold;
+      color: var(--muted);
+      cursor: pointer;
+      text-align: center;
+    }
+    .nav-tab.active {
+      background: var(--navy);
+      border-color: var(--navy);
+      color: #ffffff;
+    }
+    .view-section { display: none; }
+    .view-section.active { display: block; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 11px 12px;
+      margin-bottom: 10px;
+      box-shadow: 0 1px 2px rgba(60, 64, 67, 0.06);
+    }
+    .header-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .sheet-select {
+      flex: 1;
+      min-width: 0;
+      padding: 5px 6px;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      font-size: 12px;
+      font-weight: bold;
+      color: var(--navy);
+      background: #fff;
+    }
+    .icon-btn {
+      background: #f1f3f4;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 4px 6px;
+      font-size: 11px;
+      color: #3c4043;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .icon-btn:hover { background: #e8eaed; }
+    .status-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      padding: 5px 0;
+      border-top: 1px dashed #e8eaed;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 10px;
+      font-size: 11px;
+      font-weight: bold;
+    }
+    .badge-ok { background: #e8f0fe; color: #0b5394; }
+    .badge-ng { background: #fce8e6; color: #cc0000; }
+    .badge-warn { background: #fef7e0; color: #b06000; }
+
+    .chip-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 6px;
+    }
+    .chip {
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: #f8f9fa;
+    }
+    .chip.done {
+      background: #e6f4ea;
+      border-color: #ceead6;
+      color: var(--green);
+      font-weight: bold;
+    }
+    .chip.todo {
+      background: #fce8e6;
+      border-color: #fad2cf;
+      color: var(--red);
+    }
+
+    .sec-title {
+      font-size: 12px;
+      font-weight: bold;
+      color: var(--muted);
+      margin: 0 0 6px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .warning-text {
+      font-size: 11px;
+      font-weight: bold;
+      color: var(--red);
+      margin-bottom: 8px;
+    }
+
+    .class-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+    .cls-btn {
+      background: #e6f4ea;
+      border: 1px solid #81c995;
+      color: #0b8043;
+      border-radius: 6px;
+      padding: 8px 2px;
+      font-size: 12px;
+      font-weight: bold;
+      cursor: pointer;
+      text-align: center;
+    }
+    .cls-btn:hover { background: #0b8043; color: #ffffff; }
+
+    .btn {
+      display: block;
+      width: 100%;
+      height: 38px;
+      border: 0;
+      border-radius: 6px;
+      padding: 0 12px;
+      font-size: 13px;
+      font-weight: bold;
+      color: #ffffff;
+      cursor: pointer;
+      text-align: center;
+      margin-bottom: 7px;
+      transition: opacity 0.15s;
+    }
+    .btn:last-child { margin-bottom: 0; }
+    .btn:hover:not(:disabled) { opacity: 0.92; }
+    .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .btn-spec { background: var(--green); }
+    .btn-class { background: var(--purple); }
+    .btn-next { background: var(--sky); }
+    .btn-hwpx { background: var(--blue); }
+    .btn-clear-spec { background: var(--danger); }
+    .btn-clear-class { background: var(--red); }
+    .btn-install { background: var(--navy); height: 42px; font-size: 14px; }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+    .field { display: flex; flex-direction: column; gap: 3px; }
+    .field.full { grid-column: 1 / -1; }
+    .field label { font-size: 11px; font-weight: bold; color: #3c4043; }
+    .field input, .field select {
+      width: 100%;
+      padding: 5px 7px;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      font-size: 12px;
+      font-family: inherit;
+    }
+    .spec-item {
+      border: 1px solid #e0e0e0;
+      background: #fafafa;
+      border-radius: 6px;
+      padding: 8px;
+      margin-bottom: 7px;
+    }
+    .spec-row1 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 34px 26px;
+      gap: 4px;
+      align-items: center;
+      margin-bottom: 5px;
+    }
+    .spec-row2 {
+      display: grid;
+      grid-template-columns: 1fr 78px;
+      gap: 4px;
+      align-items: center;
+      margin-bottom: 5px;
+    }
+    .spec-row3 {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 5px;
+      align-items: center;
+      font-size: 11px;
+    }
+    .day-checks {
+      display: flex;
+      gap: 3px;
+      margin-top: 5px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .day-pill {
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: #fff;
+      cursor: pointer;
+      user-select: none;
+    }
+    .day-pill.on {
+      background: #e8f0fe;
+      border-color: var(--blue);
+      color: var(--blue);
+      font-weight: bold;
+    }
+    .sisu-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+    }
+    .sisu-table th, .sisu-table td {
+      border: 1px solid #e0e0e0;
+      padding: 3px 2px;
+      text-align: center;
+    }
+    .sisu-table th { background: #f1f3f4; }
+    .sisu-table input.subj-input {
+      width: 52px;
+      padding: 3px 2px;
+      text-align: center;
+      font-weight: bold;
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      font-size: 11px;
+    }
+    .sisu-table input.num-input {
+      width: 34px;
+      padding: 3px 1px;
+      text-align: center;
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      font-size: 11px;
+    }
+    .sisu-table input[type="checkbox"] {
+      width: 14px;
+      height: 14px;
+      cursor: pointer;
+      vertical-align: middle;
+    }
+    .input-err {
+      border-color: var(--red) !important;
+      background: #fce8e6 !important;
+    }
+    .empty-box {
+      padding: 10px;
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+      background: #fafafa;
+      border: 1px dashed var(--border);
+      border-radius: 6px;
+    }
+
+    /* 클릭형 체육(강당·운동장) 미니 시간표 그리드 */
+    .pe-grid-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+      margin-top: 6px;
+      user-select: none;
+    }
+    .pe-grid-table th, .pe-grid-table td {
+      border: 1px solid #bdc1c6;
+      height: 24px;
+      text-align: center;
+      padding: 0;
+    }
+    .pe-grid-table th {
+      background: #f1f3f4;
+      font-weight: bold;
+      color: #3c4043;
+    }
+    .pe-cell {
+      cursor: pointer;
+      font-weight: bold;
+      font-size: 10px;
+      transition: opacity 0.1s;
+    }
+    .pe-cell:hover { opacity: 0.85; }
+    .pe-cell.blue { background: #cfe2f3; color: #1155cc; }
+    .pe-cell.red  { background: #f4cccc; color: #cc0000; }
+    .pe-cell.none { background: #ffffff; color: #9aa0a6; }
+
+    .sp-slot-1 { background: #e8f0fe; color: #0b5394; }
+    .sp-slot-2 { background: #e6f4ea; color: #137333; }
+    .sp-slot-0 { background: #ffffff; color: #9aa0a6; }
+
+    /* 설정만 저장(보조 버튼) · 지우기 구역 · 체크 줄 */
+    .btn-save-only {
+      background: #ffffff;
+      color: var(--navy);
+      border: 1.5px solid var(--navy);
+    }
+    .btn-danger-outline {
+      background: #ffffff;
+      color: var(--red);
+      border: 1.5px solid #f1aba6;
+      height: 34px;
+      font-size: 12px;
+    }
+    .btn-danger-outline:hover:not(:disabled) { background: #fce8e6; opacity: 1; }
+    .update-box {
+      margin: 10px 12px 0 12px;
+      padding: 8px 10px;
+      border: 1px solid #e8eaed;
+      border-radius: 8px;
+      background: #fafbfc;
+      font-size: 11px;
+      color: #5f6368;
+    }
+    .update-box .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .update-box .btn-update {
+      border: 1px solid #c5d3ea; background: #fff; color: #1f3b63;
+      border-radius: 6px; padding: 4px 10px; font-size: 11px; font-weight: 700; cursor: pointer;
+    }
+    .update-box .btn-update:hover:not(:disabled) { background: #e8f0fe; }
+    .update-box .btn-update:disabled { opacity: 0.5; cursor: not-allowed; }
+    .update-box .notice { margin-top: 6px; color: #b3261e; font-weight: 700; display: none; }
+    .danger-zone {
+      margin-top: 10px;
+      border-top: 1px dashed #e8eaed;
+      padding-top: 8px;
+    }
+    .danger-zone summary { color: var(--red); }
+    .danger-zone .hint { margin: 6px 0 8px 0; }
+    .check-line {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      color: #3c4043;
+      margin-top: 6px;
+      cursor: pointer;
+    }
+    .check-line input { width: 14px; height: 14px; margin: 0; cursor: pointer; }
+
+
+    details summary {
+      font-size: 12px;
+      font-weight: bold;
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+    }
+    .sub-tools {
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .sub-btn {
+      background: #f8f9fa;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 7px 9px;
+      font-size: 12px;
+      color: #3c4043;
+      cursor: pointer;
+      text-align: left;
+    }
+    .sub-btn:hover { background: #eef3fc; border-color: #aecbfa; }
+    .sub-btn.primary {
+      background: #e8f0fe;
+      border-color: #8ab4f8;
+      color: #0b5394;
+      font-weight: bold;
+      text-align: center;
+    }
+    .hint { font-size: 11px; color: var(--muted); margin-top: 5px; }
+
+    #overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(255, 255, 255, 0.84);
+      z-index: 99;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      font-weight: bold;
+      color: var(--navy);
+      font-size: 13px;
+      text-align: center;
+      padding: 16px;
+    }
+    .spinner {
+      width: 26px;
+      height: 26px;
+      border: 3px solid #d2e3fc;
+      border-top-color: var(--blue);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin-bottom: 8px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .dev-banner {
+      background: #eef3fc;
+      border: 1px solid #c6dafc;
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 11px;
+      font-weight: bold;
+      color: var(--navy);
+      text-align: center;
+      letter-spacing: -0.2px;
+    }
+    .dev-banner.top { margin-bottom: 8px; }
+    .dev-banner.bottom { margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <div id="overlay">
+    <div class="spinner"></div>
+    <div id="overlayMsg">처리 중입니다...</div>
+  </div>
+
+  <!-- 상단 모드 전환 네비게이션 -->
+  <div class="nav-tabs">
+    <button class="nav-tab active" id="tabOps" onclick="switchView('ops')">📅 주간 시간표 도구</button>
+    <button class="nav-tab" id="tabSetup" onclick="switchView('setup')">⚙️ 학년·전담 설치설정</button>
+  </div>
+
+  <!-- VIEW 1: 주간 운영 사이드바 -->
+  <div id="viewOps" class="view-section active">
+    <div class="card">
+      <div class="header-row">
+        <select class="sheet-select" id="weekSelect" onchange="onChangeWeek(this.value)"></select>
+        <button class="icon-btn" onclick="refreshCurrentGuide(true)">↻ 새로고침</button>
+      </div>
+      <div id="statusBody"></div>
+    </div>
+
+    <div class="card">
+      <div class="sec-title"><span>담임용 내 학급 임의 배치</span></div>
+      <div class="class-grid" id="classGrid"></div>
+      <div class="hint" id="homeroomHint">※ 전담시간표 완성 후 본인 반만 눌러 배정하세요.</div>
+    </div>
+
+    <div class="card">
+      <div class="sec-title"><span>주간 시간표 · 문서 작업</span></div>
+      <div class="warning-text">주간학습담당만 누르세요.</div>
+      <button class="btn btn-spec" id="btnSpecAssign" onclick="handleRunAction('spec')">전담시간표 임의 배치</button>
+      <button class="btn btn-class" onclick="handleRunAction('classAll')">학급시간표 임의 배치 (전체)</button>
+      <button class="btn btn-next" onclick="handleRunAction('nextWeek')">다음주 추가</button>
+      <button class="btn btn-hwpx" onclick="handleRunAction('hwpx')">주간학습안내 hwpx파일 작성</button>
+      <details class="danger-zone">
+        <summary>🗑 시간표 지우기 (주의)</summary>
+        <div class="hint">지운 내용은 [파일] → [버전 기록]에서만 되돌릴 수 있습니다.</div>
+        <button class="btn btn-danger-outline" id="btnSpecClear" onclick="handleRunAction('clearSpec')">전담시간표 삭제</button>
+        <button class="btn btn-danger-outline" onclick="handleRunAction('clearClass')">학급시간표 전체 삭제</button>
+      </details>
+    </div>
+
+    <div class="card">
+      <details>
+        <summary>기타 시트 관리 도구</summary>
+        <div class="sub-tools">
+          <!-- 주간별 행사 대응 클릭형 체육 강당/운동장 변경 도구 -->
+          <div id="opsPeEditorBox" style="border:1px solid #e0e0e0; border-radius:6px; padding:8px; background:#fafafa;">
+            <div class="sec-title" style="margin-bottom:4px;">
+              <span>🏃 이번 주 체육 강당·운동장 시간표</span>
+              <button class="icon-btn" onclick="resetOpsPeToConfigDefault()">기본값 복원</button>
+            </div>
+            <div class="hint" style="margin-top:0;">칸 클릭 시 <b>파랑(강당) → 빨강(운동장) → 미지정</b> 순환</div>
+            <div id="opsPeGridMount"></div>
+            <button class="sub-btn primary" style="margin-top:6px; width:100%;" onclick="applyOpsPeGrid()">현재 시트 체육 시간표에 반영</button>
+          </div>
+
+          <button class="sub-btn" onclick="handleRunAction('noClassBg')">수업 없는 칸 연회색 칠하기</button>
+          <button class="sub-btn" onclick="handleRunAction('sisuBox')">현재 탭 시수 칸(B35) 서식 적용</button>
+          <button class="sub-btn" onclick="switchView('setup')">학년·전담 조건 인터뷰 다시 열기</button>
+        </div>
+      </details>
+    </div>
+  </div>
+
+  <!-- VIEW 2: 설치형 초기 설정 및 전담·교과·점심시간·체육장소 인터뷰 -->
+  <div id="viewSetup" class="view-section">
+    <div class="card">
+      <div class="sec-title"><span>1. 학년 · 학급 · 점심시간 · 시작 주차 설정</span></div>
+      <div class="form-grid">
+        <div class="field">
+          <label>학년 (교과·점심 기본값 반영)</label>
+          <select id="cfgGrade" onchange="onChangeGrade(Number(this.value))">
+            <option value="1">1학년 (6과목 · 전담없음)</option>
+            <option value="2">2학년 (6과목 · 전담없음)</option>
+            <option value="3">3학년 (10과목)</option>
+            <option value="4">4학년 (10과목)</option>
+            <option value="5">5학년 (11과목)</option>
+            <option value="6">6학년 (11과목)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>학기</label>
+          <select id="cfgSemester" onchange="APP_STATE.config.semester = Number(this.value)">
+            <option value="1">1학기</option>
+            <option value="2">2학기</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>학급 수 (반 개수)</label>
+          <input type="number" id="cfgClassCount" min="1" max="15"
+                 onchange="APP_STATE.config.classCount = Number(this.value)">
+        </div>
+        <div class="field">
+          <label>시작 주차</label>
+          <input type="number" id="cfgStartWeek" min="1" max="52"
+                 onchange="APP_STATE.config.startWeek = Number(this.value)">
+        </div>
+        <div class="field full">
+          <label>점심시간 위치 (연강 시 점심 걸침 회피 기준)</label>
+          <select id="cfgLunchAfter" onchange="APP_STATE.config.lunchAfterPeriod = Number(this.value)">
+            <option value="3">3교시 마치고 점심 (1~3학년 기본 · 3-4교시 연강 회피)</option>
+            <option value="4">4교시 마치고 점심 (4~6학년 기본 · 4-5교시 연강 회피)</option>
+            <option value="5">5교시 마치고 점심 (5-6교시 연강 회피)</option>
+          </select>
+        </div>
+        <div class="field full">
+          <label>첫날 (해당 주 월~금 자동 계산)</label>
+          <input type="date" id="cfgFirstDate"
+                 onchange="APP_STATE.config.firstDate = this.value">
+        </div>
+        <div class="field full">
+          <label>학교 이름 (선택 · 1~2학년 hwpx 1면에 표시)</label>
+          <input type="text" id="cfgSchoolName" placeholder="예: ○○초등학교 (비우면 양식에 적힌 이름 사용)"
+                 onchange="APP_STATE.config.schoolName = this.value.trim()">
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="sec-title">
+        <span>2. 교과명 · 시수 및 2시간 연강 지정</span>
+        <button class="icon-btn" onclick="addCurriculumRow()">+ 과목 추가</button>
+      </div>
+      <div style="overflow-x:auto;">
+        <table class="sisu-table">
+          <thead>
+            <tr>
+              <th>과목명</th>
+              <th>기준</th>
+              <th>전주</th>
+              <th>실시</th>
+              <th title="점심시간을 피해 2시간 연강 우선 배정">연강</th>
+              <th>삭제</th>
+            </tr>
+          </thead>
+          <tbody id="curriculumEditor"></tbody>
+        </table>
+      </div>
+      <div class="hint">※ <b>[연강]</b>을 체크한 과목(미술 등)은 위에서 선택한 점심시간을 건너뛰지 않도록 2시간 연속 배정합니다.</div>
+    </div>
+
+    <div class="card">
+      <div class="sec-title">
+        <span>3. 전담과목 및 배정 조건 인터뷰</span>
+        <button class="icon-btn" onclick="addSpecialistRow()">+ 전담 추가</button>
+      </div>
+      <div id="specialistEditor"></div>
+      <div class="hint">
+        ※ <b>합산교과</b>를 입력한 전담(예: <code>보건</code>→<code>체육</code>, <code>동아리(우)</code>→<code>창체</code>)은 시수표 <b>V2, W2...</b>에 매주 시수 입력 칸이 생성됩니다.<br>
+        ※ 과목 색상은 중복되지 않도록 자동 배정되며 색상 버튼으로 직접 바꿀 수 있습니다.
+      </div>
+    </div>
+
+    <!-- 체육 전담이 있을 때만 표시되는 강당(파랑)·운동장(빨강) 클릭형 시간표 인터뷰 -->
+    <div class="card" id="setupPeCard">
+      <div class="sec-title">
+        <span>4. 체육 강당(파랑) · 운동장(빨강) 기본 시간표</span>
+        <button class="icon-btn" onclick="clearSetupPeGrid()">전체 비우기</button>
+      </div>
+      <div class="hint" style="margin-top:0;">클릭 시 <b>파랑(강당) → 빨강(운동장) → 미지정</b> 순환</div>
+      <div id="setupPeGridMount"></div>
+    </div>
+
+    <div class="card">
+      <div class="sec-title"><span>5. 판정 낱말 및 시트 생성</span></div>
+      <div class="form-grid">
+        <div class="field full">
+          <label>창체로 세는 낱말</label>
+          <input type="text" id="cfgChangcheWords"
+                 onchange="APP_STATE.config.changcheKeywords = this.value">
+        </div>
+        <div class="field full">
+          <label>시수에서 빼는 낱말 (공휴일/휴업 등)</label>
+          <input type="text" id="cfgExcludeWords"
+                 onchange="APP_STATE.config.excludeKeywords = this.value">
+        </div>
+      </div>
+      <div style="margin-top:10px;">
+        <button class="btn btn-install" onclick="handleInstallSheet()">설정 저장 및 주간학습안내 탭 설치</button>
+        <button class="btn btn-save-only" onclick="handleSaveSettingsOnly()">설정만 저장 (탭은 그대로)</button>
+        <div class="hint">※ <b>[설정만 저장]</b>은 글자색·배정 조건·점심시간·체육 기본 장소·학교 이름만 바꿀 때 씁니다. 학년·학급 수·과목·전담 구성·판정 낱말을 바꾸려면 탭 설치가 필요합니다.</div>
+      </div>
+    </div>
+  </div>
+  <div class="update-box">
+    <div class="row">
+      <span id="verText">버전 확인 중…</span>
+      <button class="btn-update" id="btnUpdate" onclick="handleUpdateClick()">🔄 업데이트 확인</button>
+    </div>
+    <div class="notice" id="updNotice"></div>
+  </div>
+  <div class="dev-banner bottom">주간학습안내 프로그램 개발자 : 교사 백천재</div>
+  <script>
+    /* =================================================================
+     *  1. 중앙 상태 관리 (APP_STATE) 및 색상 중복 방지 팔레트
+     * ================================================================= */
+    const APP_STATE = {
+      isInstalled: false,
+      isBusy: false,
+      activeTab: 'ops',
+      weekList: [],
+      selectedSheetName: '',
+      config: null,
+      guideData: null,
+      opsPeGrid: null,
+      actionSeq: 0,        // 사용자가 작업을 시작할 때마다 1씩 늘어남 (늦게 도착한 자동 새로고침 결과를 버리는 데 사용)
+      pollInFlight: false  // 자동 새로고침 요청이 진행 중인지
+    };
+
+    const POLL_INTERVAL_MS = 10000;
+
+    const SUBJECT_COLOR_PRESETS = {
+      '영어': '#e67c00',
+      '과학': '#1155cc',
+      '도덕': '#0b8043',
+      '보건': '#274e13',
+      '체육(보)': '#274e13',
+      '음악': '#ad1457',
+      '미술': '#8d4004',
+      '실과': '#283593',
+      '자율(연)': '#00838f',
+      '동아리(방)': '#5e35b1',
+      '동아리(우)': '#5e35b1',
+      '즐생': '#00796b',
+      '체육': '#000000'
+    };
+
+    const UNIQUE_COLOR_PALETTE = [
+      '#e67c00', '#1155cc', '#0b8043', '#ad1457', '#8d4004',
+      '#283593', '#00838f', '#5e35b1', '#274e13', '#c62828',
+      '#00695c', '#4527a0', '#6a1b9a', '#1565c0'
+    ];
+
+    const GRADE_CURRICULUM_PRESETS = {
+      1: [
+        { subject: '국어', standard: 112, prevCum: 0, actual: 6, isConsecutive: false },
+        { subject: '수학', standard: 64,  prevCum: 0, actual: 4, isConsecutive: false },
+        { subject: '바생', standard: 32,  prevCum: 0, actual: 2, isConsecutive: false },
+        { subject: '슬생', standard: 48,  prevCum: 0, actual: 3, isConsecutive: false },
+        { subject: '즐생', standard: 80,  prevCum: 0, actual: 5, isConsecutive: false },
+        { subject: '창체', standard: 48,  prevCum: 0, actual: 3, isConsecutive: false }
+      ],
+      2: [
+        { subject: '국어', standard: 112, prevCum: 0, actual: 6, isConsecutive: false },
+        { subject: '수학', standard: 64,  prevCum: 0, actual: 4, isConsecutive: false },
+        { subject: '바생', standard: 32,  prevCum: 0, actual: 2, isConsecutive: false },
+        { subject: '슬생', standard: 48,  prevCum: 0, actual: 3, isConsecutive: false },
+        { subject: '즐생', standard: 80,  prevCum: 0, actual: 5, isConsecutive: false },
+        { subject: '창체', standard: 48,  prevCum: 0, actual: 3, isConsecutive: false }
+      ],
+      3: [
+        { subject: '국어', standard: 102, prevCum: 0, actual: 5, isConsecutive: false },
+        { subject: '사회', standard: 51,  prevCum: 0, actual: 3, isConsecutive: false },
+        { subject: '도덕', standard: 17,  prevCum: 0, actual: 1, isConsecutive: false },
+        { subject: '수학', standard: 68,  prevCum: 0, actual: 4, isConsecutive: false },
+        { subject: '과학', standard: 51,  prevCum: 0, actual: 3, isConsecutive: false },
+        { subject: '체육', standard: 51,  prevCum: 0, actual: 3, isConsecutive: false },
+        { subject: '음악', standard: 34,  prevCum: 0, actual: 2, isConsecutive: false },
+        { subject: '미술', standard: 34,  prevCum: 0, actual: 2, isConsecutive: true  },
+        { subject: '영어', standard: 34,  prevCum: 0, actual: 2, isConsecutive: false },
+        { subject: '창체', standard: 51,  prevCum: 0, actual: 1, isConsecutive: false }
+      ],
+      4: [
+        { subject: '국어', standard: 102, prevCum: 0, actual: 5, isConsecutive: false },
+        { subject: '사회', standard: 51,  prevCum: 0, actual: 3, isConsecutive: false },
+        { subject: '도덕', standard: 17,  prevCum: 0, actual: 1, isConsecutive: false },
+        { subject: '수학', standard: 68,  prevCum: 0, actual: 4, isConsecutive: false },
+        { subject: '과학', standard: 51,  prevCum: 0, actual: 3, isConsecutive: false },
+        { subject: '체육', standard: 51,  prevCum: 0, actual: 3, isConsecutive: false },
+        { subject: '음악', standard: 34,  prevCum: 0, actual: 2, isConsecutive: false },
+        { subject: '미술', standard: 34,  prevCum: 0, actual: 2, isConsecutive: true  },
+        { subject: '영어', standard: 34,  prevCum: 0, actual: 2, isConsecutive: false },
+        { subject: '창체', standard: 51,  prevCum: 0, actual: 1, isConsecutive: false }
+      ],
+      5: [
+        { subject: '국어', standard: 102, prevCum: 0, actual: 5, isConsecutive: false },
+        { subject: '사회', standard: 53,  prevCum: 0, actual: 3, isConsecutive: false },
+        { subject: '도덕', standard: 15,  prevCum: 0, actual: 1, isConsecutive: false },
+        { subject: '수학', standard: 68,  prevCum: 0, actual: 4, isConsecutive: false },
+        { subject: '과학', standard: 53,  prevCum: 0, actual: 3, isConsecutive: false },
+        { subject: '실과', standard: 32,  prevCum: 0, actual: 2, isConsecutive: false },
+        { subject: '체육', standard: 51,  prevCum: 0, actual: 3, isConsecutive: false },
+        { subject: '음악', standard: 34,  prevCum: 0, actual: 2, isConsecutive: false },
+        { subject: '미술', standard: 34,  prevCum: 0, actual: 2, isConsecutive: true  },
+        { subject: '영어', standard: 51,  prevCum: 0, actual: 3, isConsecutive: false },
+        { subject: '창체', standard: 51,  prevCum: 0, actual: 1, isConsecutive: false }
+      ],
+      6: [
+        { subject: '국어', standard: 102, prevCum: 0, actual: 5, isConsecutive: false },
+        { subject: '사회', standard: 51,  prevCum: 0, actual: 3, isConsecutive: false },
+        { subject: '도덕', standard: 17,  prevCum: 0, actual: 1, isConsecutive: false },
+        { subject: '수학', standard: 68,  prevCum: 0, actual: 4, isConsecutive: false },
+        { subject: '과학', standard: 51,  prevCum: 0, actual: 3, isConsecutive: false },
+        { subject: '실과', standard: 34,  prevCum: 0, actual: 2, isConsecutive: false },
+        { subject: '체육', standard: 51,  prevCum: 0, actual: 3, isConsecutive: false },
+        { subject: '음악', standard: 34,  prevCum: 0, actual: 2, isConsecutive: false },
+        { subject: '미술', standard: 34,  prevCum: 0, actual: 2, isConsecutive: true  },
+        { subject: '영어', standard: 51,  prevCum: 0, actual: 3, isConsecutive: false },
+        { subject: '창체', standard: 51,  prevCum: 0, actual: 1, isConsecutive: false }
+      ]
+    };
+
+    const GRADE_SPECIALIST_PRESETS = {
+      1: [],
+      2: [],
+      3: [
+        { id: 'sp1', subject: '영어', classLabel: '영어', parentSubject: '', weeklyHours: 0, color: '#e67c00', hwpxCheck: true,  allowedDays: [1, 1, 1, 1, 1], periodRule: 'all',     minDaily: 4, maxDaily: 5, noGap: true,  peColorMode: false },
+        { id: 'sp2', subject: '과학', classLabel: '과학', parentSubject: '', weeklyHours: 0, color: '#1155cc', hwpxCheck: true,  allowedDays: [1, 1, 1, 1, 1], periodRule: 'all',     minDaily: 4, maxDaily: 5, noGap: true,  peColorMode: false },
+        { id: 'sp3', subject: '체육', classLabel: '체육', parentSubject: '', weeklyHours: 0, color: '#000000', hwpxCheck: false, allowedDays: [1, 1, 1, 1, 1], periodRule: 'all',     minDaily: 1, maxDaily: 5, noGap: false, peColorMode: true  },
+        { id: 'sp4', subject: '도덕', classLabel: '도덕', parentSubject: '', weeklyHours: 0, color: '#0b8043', hwpxCheck: true,  allowedDays: [1, 1, 1, 1, 1], periodRule: 'morning', minDaily: 1, maxDaily: 3, noGap: false, peColorMode: false }
+      ],
+      4: [
+        { id: 'sp1', subject: '영어', classLabel: '영어', parentSubject: '', weeklyHours: 0, color: '#e67c00', hwpxCheck: true,  allowedDays: [1, 1, 1, 1, 1], periodRule: 'all',     minDaily: 4, maxDaily: 5, noGap: true,  peColorMode: false },
+        { id: 'sp2', subject: '과학', classLabel: '과학', parentSubject: '', weeklyHours: 0, color: '#1155cc', hwpxCheck: true,  allowedDays: [1, 1, 1, 1, 1], periodRule: 'all',     minDaily: 4, maxDaily: 5, noGap: true,  peColorMode: false },
+        { id: 'sp3', subject: '체육', classLabel: '체육', parentSubject: '', weeklyHours: 0, color: '#000000', hwpxCheck: false, allowedDays: [1, 1, 1, 1, 1], periodRule: 'all',     minDaily: 1, maxDaily: 5, noGap: false, peColorMode: true  },
+        { id: 'sp4', subject: '도덕', classLabel: '도덕', parentSubject: '', weeklyHours: 0, color: '#0b8043', hwpxCheck: true,  allowedDays: [1, 1, 1, 1, 1], periodRule: 'morning', minDaily: 1, maxDaily: 3, noGap: false, peColorMode: false }
+      ],
+      5: [
+        { id: 'sp1', subject: '영어', classLabel: '영어', parentSubject: '', weeklyHours: 0, color: '#e67c00', hwpxCheck: true,  allowedDays: [1, 1, 1, 1, 1], periodRule: 'all',     minDaily: 4, maxDaily: 5, noGap: true,  peColorMode: false },
+        { id: 'sp2', subject: '과학', classLabel: '과학', parentSubject: '', weeklyHours: 0, color: '#1155cc', hwpxCheck: true,  allowedDays: [1, 1, 1, 1, 1], periodRule: 'all',     minDaily: 4, maxDaily: 5, noGap: true,  peColorMode: false },
+        { id: 'sp3', subject: '도덕', classLabel: '도덕', parentSubject: '', weeklyHours: 0, color: '#0b8043', hwpxCheck: true,  allowedDays: [1, 1, 1, 1, 1], periodRule: 'morning', minDaily: 1, maxDaily: 3, noGap: false, peColorMode: false },
+        { id: 'sp4', subject: '체육', classLabel: '체육', parentSubject: '', weeklyHours: 0, color: '#000000', hwpxCheck: false, allowedDays: [1, 1, 1, 1, 1], periodRule: 'all',     minDaily: 1, maxDaily: 5, noGap: false, peColorMode: true  },
+        { id: 'sp5', subject: '보건', classLabel: '체육(보)', parentSubject: '체육', weeklyHours: 0, color: '#274e13', hwpxCheck: false, allowedDays: [1, 1, 1, 1, 1], periodRule: 'morning', minDaily: 1, maxDaily: 2, noGap: false, peColorMode: false }
+      ],
+      6: [
+        { id: 'sp1', subject: '영어', classLabel: '영어', parentSubject: '', weeklyHours: 0, color: '#e67c00', hwpxCheck: true,  allowedDays: [1, 1, 1, 1, 1], periodRule: 'all',     minDaily: 4, maxDaily: 5, noGap: true,  peColorMode: false },
+        { id: 'sp2', subject: '과학', classLabel: '과학', parentSubject: '', weeklyHours: 0, color: '#1155cc', hwpxCheck: true,  allowedDays: [1, 1, 1, 1, 1], periodRule: 'all',     minDaily: 4, maxDaily: 5, noGap: true,  peColorMode: false },
+        { id: 'sp3', subject: '도덕', classLabel: '도덕', parentSubject: '', weeklyHours: 0, color: '#0b8043', hwpxCheck: true,  allowedDays: [1, 1, 1, 1, 1], periodRule: 'morning', minDaily: 1, maxDaily: 3, noGap: false, peColorMode: false },
+        { id: 'sp4', subject: '체육', classLabel: '체육', parentSubject: '', weeklyHours: 0, color: '#000000', hwpxCheck: false, allowedDays: [1, 1, 1, 1, 1], periodRule: 'all',     minDaily: 1, maxDaily: 5, noGap: false, peColorMode: true  },
+        { id: 'sp5', subject: '보건', classLabel: '체육(보)', parentSubject: '체육', weeklyHours: 0, color: '#274e13', hwpxCheck: false, allowedDays: [1, 1, 1, 1, 1], periodRule: 'morning', minDaily: 1, maxDaily: 2, noGap: false, peColorMode: false }
+      ]
+    };
+
+    /* =================================================================
+     *  2. Google Apps Script 비동기 Promise 래퍼
+     * ================================================================= */
+    function runGas(fnName, ...args) {
+      return new Promise((resolve, reject) => {
+        google.script.run
+          .withSuccessHandler(resolve)
+          .withFailureHandler(err => reject(new Error(err && err.message ? err.message : String(err))))
+          [fnName](...args);
+      });
+    }
+
+    function setBusy(busy, msg) {
+      if (busy) APP_STATE.actionSeq++;
+      APP_STATE.isBusy = busy;
+      const ov = document.getElementById('overlay');
+      document.getElementById('overlayMsg').textContent = msg || '처리 중입니다...';
+      ov.style.display = busy ? 'flex' : 'none';
+    }
+
+    function applyServerState(state, syncPeGrid) {
+      if (!state) return;
+      APP_STATE.isInstalled = !!state.isInstalled;
+      if (state.config) {
+        APP_STATE.config = state.config;
+        (APP_STATE.config.specialists || []).forEach(sp => ensureSpecialistSlotGrid_(sp));
+      }
+      if (Array.isArray(state.weekList)) APP_STATE.weekList = state.weekList;
+      if (state.selectedSheetName) APP_STATE.selectedSheetName = state.selectedSheetName;
+      if (state.guideData) {
+        const sheetChanged = !APP_STATE.guideData || APP_STATE.guideData.sheetName !== state.guideData.sheetName;
+        APP_STATE.guideData = state.guideData;
+        if ((syncPeGrid || sheetChanged || !APP_STATE.opsPeGrid) && state.guideData.currentPeGrid) {
+          APP_STATE.opsPeGrid = JSON.parse(JSON.stringify(state.guideData.currentPeGrid));
+        }
+      }
+
+      renderWeekSelector();
+      renderGuideStatus();
+      if (APP_STATE.activeTab === 'setup') renderSetupForm();
+    }
+
+    /* =================================================================
+     *  3. 클릭형 체육(강당·운동장) 미니 시간표 렌더링
+     * ================================================================= */
+    function renderPeMiniGridHtml(grid, mode) {
+      if (!grid || grid.length !== 6) return '';
+      const days = ['월', '화', '수', '목', '금'];
+      const labelMap = { blue: '강당', red: '운동장', '': '-' };
+      let html = '<table class="pe-grid-table"><thead><tr><th style="width:28px;">교시</th>';
+      days.forEach(d => { html += `<th>${d}</th>`; });
+      html += '</tr></thead><tbody>';
+
+      for (let p = 0; p < 6; p++) {
+        html += `<tr><th>${p + 1}</th>`;
+        for (let d = 0; d < 5; d++) {
+          const val = (grid[p] && grid[p][d]) || '';
+          const cls = val === 'blue' ? 'blue' : (val === 'red' ? 'red' : 'none');
+          html += `<td class="pe-cell ${cls}" onclick="togglePeGridCell('${mode}', ${p}, ${d})">${labelMap[val]}</td>`;
+        }
+        html += '</tr>';
+      }
+      html += '</tbody></table>';
+      return html;
+    }
+
+    function togglePeGridCell(mode, p, d) {
+      const targetGrid = mode === 'setup' ? APP_STATE.config.peGrid : APP_STATE.opsPeGrid;
+      if (!targetGrid) return;
+      const cur = targetGrid[p][d] || '';
+      const next = cur === '' ? 'blue' : (cur === 'blue' ? 'red' : '');
+      targetGrid[p][d] = next;
+      if (mode === 'setup') {
+        document.getElementById('setupPeGridMount').innerHTML = renderPeMiniGridHtml(APP_STATE.config.peGrid, 'setup');
+      } else {
+        document.getElementById('opsPeGridMount').innerHTML = renderPeMiniGridHtml(APP_STATE.opsPeGrid, 'ops');
+      }
+    }
+
+    function clearSetupPeGrid() {
+      APP_STATE.config.peGrid = Array.from({ length: 6 }, () => ['', '', '', '', '']);
+      document.getElementById('setupPeGridMount').innerHTML = renderPeMiniGridHtml(APP_STATE.config.peGrid, 'setup');
+    }
+
+    function resetOpsPeToConfigDefault() {
+      if (APP_STATE.config && APP_STATE.config.peGrid) {
+        APP_STATE.opsPeGrid = JSON.parse(JSON.stringify(APP_STATE.config.peGrid));
+        document.getElementById('opsPeGridMount').innerHTML = renderPeMiniGridHtml(APP_STATE.opsPeGrid, 'ops');
+      }
+    }
+
+    async function applyOpsPeGrid() {
+      if (!APP_STATE.opsPeGrid) return;
+      await handleRunAction('applyPeGrid', APP_STATE.opsPeGrid);
+    }
+
+    /* =================================================================
+     *  4. 화면 전환 및 UI 렌더링
+     * ================================================================= */
+    function switchView(tab) {
+      APP_STATE.activeTab = tab;
+      document.getElementById('tabOps').classList.toggle('active', tab === 'ops');
+      document.getElementById('tabSetup').classList.toggle('active', tab === 'setup');
+      document.getElementById('viewOps').classList.toggle('active', tab === 'ops');
+      document.getElementById('viewSetup').classList.toggle('active', tab === 'setup');
+      if (tab === 'setup' && APP_STATE.config) renderSetupForm();
+    }
+
+    function renderWeekSelector() {
+      const sel = document.getElementById('weekSelect');
+      if (!APP_STATE.weekList.length) {
+        sel.innerHTML = `<option value="">생성된 주간 탭 없음</option>`;
+        return;
+      }
+      sel.innerHTML = APP_STATE.weekList.map(w =>
+        `<option value="${escapeHtml_(w.name)}" ${w.name === APP_STATE.selectedSheetName ? 'selected' : ''}>${escapeHtml_(w.name)}</option>`
+      ).join('');
+    }
+
+    function renderGuideStatus() {
+      const gd = APP_STATE.guideData;
+      const body = document.getElementById('statusBody');
+      const classGrid = document.getElementById('classGrid');
+      const btnSpecAssign = document.getElementById('btnSpecAssign');
+      const btnSpecClear = document.getElementById('btnSpecClear');
+      const hintEl = document.getElementById('homeroomHint');
+      const opsPeBox = document.getElementById('opsPeEditorBox');
+
+      if (!gd || !gd.isWeekly) {
+        body.innerHTML = '<div class="hint">주간학습안내 주차 탭을 선택하거나 [⚙️ 학년·전담 설치설정]에서 새 탭을 설치해 주세요.</div>';
+        classGrid.innerHTML = '';
+        opsPeBox.style.display = 'none';
+        return;
+      }
+
+      const hasSpecs = !!gd.hasSpecialists;
+      btnSpecAssign.disabled = !hasSpecs;
+      btnSpecClear.disabled = !hasSpecs;
+      hintEl.textContent = hasSpecs
+        ? '※ 전담시간표 완성 후 본인 반만 눌러 배정하세요.'
+        : '※ 전담이 없는 학년입니다. 본인 반 버튼을 눌러 바로 시간표를 배정하세요.';
+
+      opsPeBox.style.display = gd.hasPeSpecialist ? 'block' : 'none';
+      if (gd.hasPeSpecialist && APP_STATE.opsPeGrid) {
+        document.getElementById('opsPeGridMount').innerHTML = renderPeMiniGridHtml(APP_STATE.opsPeGrid, 'ops');
+      }
+
+      const b35Badge = gd.b35Status === '일치'
+        ? `<span class="badge badge-ok">일치 (${gd.b35Sum}시간)</span>`
+        : (gd.b35Status === '불일치'
+          ? `<span class="badge badge-ng">불일치 (${gd.b35Sum}/${gd.sisuTotal})</span>`
+          : `<span class="badge badge-warn">미입력</span>`);
+
+      const specChips = hasSpecs
+        ? (gd.specialists || []).map(sp =>
+            `<span class="chip ${sp.done ? 'done' : 'todo'}">${escapeHtml_(sp.name)} ${sp.assigned}/${sp.required}</span>`
+          ).join('')
+        : `<span class="chip">전담 과목 없음</span>`;
+
+      const clsChips = (gd.classJudgments || []).map(j =>
+        `<span class="chip ${j.ok ? 'done' : 'todo'}">${escapeHtml_(gd.gradePrefix + j.cls)} ${j.ok ? '일치' : escapeHtml_(j.reason)}</span>`
+      ).join('');
+
+      const cc = gd.changche || { 자율: 0, 동아리: 0, 진로: 0 };
+      body.innerHTML = `
+        <div class="status-line">
+          <span>수업시수 (B35: <b>${escapeHtml_(gd.b35)}</b>)</span>
+          ${b35Badge}
+        </div>
+        <div class="status-line">
+          <span>창체 · 점심기준</span>
+          <span>자율 ${cc.자율}·동아리 ${cc.동아리}·진로 ${cc.진로} (${gd.lunchAfterPeriod || 4}교시 후 점심)</span>
+        </div>
+        <div class="chip-list">${specChips}</div>
+        <div class="chip-list">${clsChips}</div>
+      `;
+
+      classGrid.innerHTML = (gd.classes || []).map(c =>
+        `<button class="cls-btn" onclick="handleRunAction('classSingle', '${escapeHtml_(c)}')">${escapeHtml_(c)}반</button>`
+      ).join('');
+    }
+
+    function renderSetupForm() {
+      const cfg = APP_STATE.config;
+      if (!cfg) return;
+
+      document.getElementById('cfgGrade').value = cfg.grade;
+      document.getElementById('cfgSemester').value = cfg.semester;
+      document.getElementById('cfgClassCount').value = cfg.classCount;
+      document.getElementById('cfgStartWeek').value = cfg.startWeek;
+      document.getElementById('cfgLunchAfter').value = cfg.lunchAfterPeriod || (cfg.grade <= 3 ? 3 : 4);
+      document.getElementById('cfgFirstDate').value = cfg.firstDate;
+      document.getElementById('cfgSchoolName').value = cfg.schoolName || '';
+      document.getElementById('cfgChangcheWords').value = cfg.changcheKeywords;
+      document.getElementById('cfgExcludeWords').value = cfg.excludeKeywords;
+
+      document.getElementById('curriculumEditor').innerHTML = (cfg.curriculum || []).map((c, idx) => {
+        const subEmpty = !String(c.subject || '').trim() ? 'input-err' : '';
+        return `
+          <tr>
+            <td>
+              <input type="text" class="subj-input ${subEmpty}" placeholder="과목명"
+                     value="${escapeHtml_(c.subject)}"
+                     onchange="updateCurriculumField(${idx}, 'subject', this.value)">
+            </td>
+            <td>
+              <input type="number" class="num-input" min="0" value="${c.standard}"
+                     onchange="updateCurriculumField(${idx}, 'standard', this.value)">
+            </td>
+            <td>
+              <input type="number" class="num-input" min="0" value="${c.prevCum}"
+                     onchange="updateCurriculumField(${idx}, 'prevCum', this.value)">
+            </td>
+            <td>
+              <input type="number" class="num-input" min="0" value="${c.actual}"
+                     onchange="updateCurriculumField(${idx}, 'actual', this.value)">
+            </td>
+            <td>
+              <input type="checkbox" ${c.isConsecutive ? 'checked' : ''}
+                     title="점심시간을 피해 2시간 연강 우선 배정"
+                     onchange="APP_STATE.config.curriculum[${idx}].isConsecutive = this.checked">
+            </td>
+            <td>
+              <button class="icon-btn" onclick="removeCurriculumRow(${idx})">✕</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      const specs = cfg.specialists || [];
+      const hasPe = specs.some(s =>
+        s.peColorMode ||
+        /^체육/.test(String(s.subject).trim()) ||
+        /^체육\(전/.test(String(s.classLabel || '').trim())
+      );
+      document.getElementById('setupPeCard').style.display = hasPe ? 'block' : 'none';
+      if (hasPe) {
+        document.getElementById('setupPeGridMount').innerHTML = renderPeMiniGridHtml(cfg.peGrid, 'setup');
+      }
+
+      if (!specs.length) {
+        document.getElementById('specialistEditor').innerHTML =
+          '<div class="empty-box">등록된 전담과목이 없습니다. (전담이 있는 경우 우측 상단 <b>[+ 전담 추가]</b>를 누르세요)</div>';
+        return;
+      }
+
+      document.getElementById('specialistEditor').innerHTML = specs.map((sp, idx) => {
+        ensureSpecialistSlotGrid_(sp);
+        const spEmpty = !String(sp.subject || '').trim() ? 'input-err' : '';
+        return `
+          <div class="spec-item">
+            <div class="spec-row1">
+              <input type="text" class="${spEmpty}" placeholder="전담표명(예:도서관)" title="전담시간표 제목"
+                     value="${escapeHtml_(sp.subject)}"
+                     onchange="onChangeSpecialistName(${idx}, this.value)">
+              <input type="text" placeholder="학급표명(예:도서관)" title="학급시간표에 표시될 과목명"
+                     value="${escapeHtml_(sp.classLabel || sp.subject)}"
+                     onchange="onChangeSpecialistClassLabel(${idx}, this.value)">
+              <input type="color" value="${sp.color || '#000000'}" title="과목 글자색 (자동 중복방지)"
+                     onchange="APP_STATE.config.specialists[${idx}].color = this.value">
+              <button class="icon-btn" onclick="removeSpecialistRow(${idx})">✕</button>
+            </div>
+            <div class="spec-row2">
+              <input type="text" placeholder="합산교과(예:국어, 체육 / 비우면 동일)" title="입력 시 V2, W2...에 주당 시수 입력 칸 생성"
+                     value="${escapeHtml_(sp.parentSubject || '')}"
+                     onchange="APP_STATE.config.specialists[${idx}].parentSubject = this.value.trim()">
+              <input type="number" min="0" max="6" placeholder="초기시수(0)" title="초기 주당 시수 (합산교과 입력 시 시트 V5/W5에서 매주 변경 가능)"
+                     value="${sp.weeklyHours != null ? sp.weeklyHours : 0}"
+                     onchange="APP_STATE.config.specialists[${idx}].weeklyHours = Math.max(0, Number(this.value))">
+            </div>
+            <div class="spec-row3">
+              <select onchange="onChangeSpecialistPeriodRule(${idx}, this.value)">
+                <option value="all" ${sp.periodRule === 'all' ? 'selected' : ''}>전체 교시 가능</option>
+                <option value="morning" ${sp.periodRule === 'morning' ? 'selected' : ''}>1~3교시 우선</option>
+                <option value="afternoon" ${sp.periodRule === 'afternoon' ? 'selected' : ''}>4~6교시 우선</option>
+                <option value="consecutive2" ${sp.periodRule === 'consecutive2' ? 'selected' : ''}>2시간 연강 우선</option>
+              </select>
+              <select onchange="APP_STATE.config.specialists[${idx}].hwpxCheck = (this.value === 'true')">
+                <option value="true" ${sp.hwpxCheck ? 'selected' : ''}>hwpx 판정: 확인</option>
+                <option value="false" ${!sp.hwpxCheck ? 'selected' : ''}>hwpx 판정: 제외</option>
+              </select>
+            </div>
+            <div class="day-checks" style="justify-content:space-between; margin-top:6px;">
+              <div>
+                <button type="button" class="icon-btn" onclick="setAllSpecialistSlots(${idx}, 1)">전체 1반</button>
+                <button type="button" class="icon-btn" onclick="setAllSpecialistSlots(${idx}, 0)">전체 비우기</button>
+              </div>
+              <span style="font-size:11px;">
+                일일 <input type="number" min="1" max="12" value="${sp.minDaily || 1}" style="width:32px;padding:1px 2px;"
+                  onchange="APP_STATE.config.specialists[${idx}].minDaily = Number(this.value)">~<input type="number" min="1" max="12" value="${sp.maxDaily || 5}" style="width:32px;padding:1px 2px;"
+                  onchange="APP_STATE.config.specialists[${idx}].maxDaily = Number(this.value)">차시
+              </span>
+            </div>
+            <label class="check-line" title="전담교사의 그날 수업 사이에 빈 교시를 두지 않습니다">
+              <input type="checkbox" ${sp.noGap ? 'checked' : ''}
+                     onchange="APP_STATE.config.specialists[${idx}].noGap = this.checked">
+              공강 없이 연속으로 배치
+            </label>
+            <div class="hint" style="margin-top:4px;">칸 클릭 시 <b>1반 → 2반(동시배정) → -(불가)</b> 순환</div>
+            <div id="spSlotGridMount_${idx}">${renderSpecialistSlotGridHtml_(sp, idx)}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function ensureSpecialistSlotGrid_(sp) {
+      if (Array.isArray(sp.slotGrid) && sp.slotGrid.length === 6 && Array.isArray(sp.slotGrid[0]) && sp.slotGrid[0].length === 5) {
+        return sp.slotGrid;
+      }
+      const allowedDays = Array.isArray(sp.allowedDays) && sp.allowedDays.length === 5 ? sp.allowedDays : [1, 1, 1, 1, 1];
+      const rule = sp.periodRule || 'all';
+      const grid = [];
+      for (let p = 0; p < 6; p++) {
+        const row = [];
+        for (let d = 0; d < 5; d++) {
+          let ok = !!allowedDays[d];
+          if (rule === 'morning' && p > 2) ok = false;
+          if (rule === 'afternoon' && p < 3) ok = false;
+          row.push(ok ? 1 : 0);
+        }
+        grid.push(row);
+      }
+      sp.slotGrid = grid;
+      return grid;
+    }
+
+    function renderSpecialistSlotGridHtml_(sp, spIdx) {
+      const grid = ensureSpecialistSlotGrid_(sp);
+      const days = ['월', '화', '수', '목', '금'];
+      const labelMap = { 1: '1반', 2: '2반', 0: '-' };
+      let html = '<table class="pe-grid-table"><thead><tr><th style="width:28px;">교시</th>';
+      days.forEach(d => { html += `<th>${d}</th>`; });
+      html += '</tr></thead><tbody>';
+
+      for (let p = 0; p < 6; p++) {
+        html += `<tr><th>${p + 1}</th>`;
+        for (let d = 0; d < 5; d++) {
+          const cap = Number(grid[p][d]) || 0;
+          const cls = cap === 2 ? 'sp-slot-2' : (cap === 1 ? 'sp-slot-1' : 'sp-slot-0');
+          html += `<td class="pe-cell ${cls}" onclick="toggleSpecialistSlotCell(${spIdx}, ${p}, ${d})">${labelMap[cap] || '-'}</td>`;
+        }
+        html += '</tr>';
+      }
+      html += '</tbody></table>';
+      return html;
+    }
+
+    function syncSpecialistMetaFromSlotGrid_(sp) {
+      const grid = ensureSpecialistSlotGrid_(sp);
+      const days = [0, 0, 0, 0, 0];
+      let maxDayCap = 0;
+      for (let d = 0; d < 5; d++) {
+        let daySum = 0;
+        for (let p = 0; p < 6; p++) {
+          const v = Number(grid[p][d]) || 0;
+          if (v > 0) days[d] = 1;
+          daySum += v;
+        }
+        if (daySum > maxDayCap) maxDayCap = daySum;
+      }
+      sp.allowedDays = days;
+      if (maxDayCap > (Number(sp.maxDaily) || 5)) {
+        sp.maxDaily = maxDayCap;
+      }
+    }
+
+    function toggleSpecialistSlotCell(spIdx, p, d) {
+      const sp = APP_STATE.config.specialists[spIdx];
+      if (!sp) return;
+      const grid = ensureSpecialistSlotGrid_(sp);
+      const cur = Number(grid[p][d]) || 0;
+      const next = cur === 1 ? 2 : (cur === 2 ? 0 : 1);
+      grid[p][d] = next;
+      syncSpecialistMetaFromSlotGrid_(sp);
+      renderSetupForm();
+    }
+
+    function setAllSpecialistSlots(spIdx, val) {
+      const sp = APP_STATE.config.specialists[spIdx];
+      if (!sp) return;
+      sp.slotGrid = Array.from({ length: 6 }, () => [val, val, val, val, val]);
+      syncSpecialistMetaFromSlotGrid_(sp);
+      renderSetupForm();
+    }
+
+    function onChangeSpecialistPeriodRule(spIdx, rule) {
+      const sp = APP_STATE.config.specialists[spIdx];
+      if (!sp) return;
+      sp.periodRule = rule;
+      const grid = ensureSpecialistSlotGrid_(sp);
+      for (let p = 0; p < 6; p++) {
+        const periodOk = (rule === 'morning') ? (p <= 2) : (rule === 'afternoon' ? (p >= 3) : true);
+        for (let d = 0; d < 5; d++) {
+          if (!periodOk) {
+            grid[p][d] = 0;
+          } else if (grid[p][d] === 0 && sp.allowedDays && sp.allowedDays[d]) {
+            grid[p][d] = 1;
+          }
+        }
+      }
+      syncSpecialistMetaFromSlotGrid_(sp);
+      renderSetupForm();
+    }
+
+    function pickUniqueColorClient_(excludeIdx, subjectName) {
+      const used = new Set();
+      (APP_STATE.config.specialists || []).forEach((s, i) => {
+        if (i !== excludeIdx && s.color && s.color !== '#000000') {
+          used.add(s.color.toLowerCase());
+        }
+      });
+      const preset = SUBJECT_COLOR_PRESETS[subjectName];
+      if (preset && preset !== '#000000' && !used.has(preset.toLowerCase())) {
+        return preset;
+      }
+      for (const hex of UNIQUE_COLOR_PALETTE) {
+        if (!used.has(hex.toLowerCase())) return hex;
+      }
+      return '#1565c0';
+    }
+
+    function onChangeSpecialistName(idx, rawVal) {
+      const name = String(rawVal || '').trim();
+      const sp = APP_STATE.config.specialists[idx];
+      const prevName = sp.subject;
+      sp.subject = name;
+      if (!sp.classLabel || sp.classLabel === prevName) {
+        sp.classLabel = name;
+      }
+      if (/^자율\(/.test(name)) {
+        sp.parentSubject = '창체';
+      } else if (/^동아리\(/.test(name)) {
+        sp.parentSubject = '창체';
+      } else if (name === '보건') {
+        sp.classLabel = '체육(보)';
+        sp.parentSubject = '체육';
+      } else if (/^체육\(전/.test(name)) {
+        if (!sp.parentSubject) sp.parentSubject = '체육';
+      } else if (name === '미술') {
+        sp.periodRule = 'consecutive2';
+      }
+      const isSpecPe = /^체육\(전/.test(name) || /^체육\(전/.test(sp.classLabel || '');
+      sp.peColorMode = (name === '체육' && !sp.parentSubject && !isSpecPe);
+      sp.color = sp.peColorMode ? '#000000' : pickUniqueColorClient_(idx, name);
+      ensureSpecialistSlotGrid_(sp);
+      renderSetupForm();
+    }
+
+    function onChangeSpecialistClassLabel(idx, rawVal) {
+      const label = String(rawVal || '').trim();
+      const sp = APP_STATE.config.specialists[idx];
+      sp.classLabel = label;
+      const isSpecPe = /^체육\(전/.test(sp.subject || '') || /^체육\(전/.test(label);
+      if (isSpecPe) {
+        sp.peColorMode = false;
+        if (!sp.parentSubject && sp.subject !== '체육') sp.parentSubject = '체육';
+      } else if (sp.subject === '체육' && !sp.parentSubject) {
+        sp.peColorMode = true;
+      }
+      renderSetupForm();
+    }
+
+    function onChangeGrade(grade) {
+      const prevGrade = Number(APP_STATE.config.grade);
+      if (grade !== prevGrade && !confirm(
+            `${grade}학년으로 바꾸면 아래 교과 시수와 전담 설정이 ${grade}학년 기본값으로 새로 채워집니다.\n` +
+            `지금까지 입력한 교과·전담 내용은 사라집니다. 바꿀까요?`)) {
+        document.getElementById('cfgGrade').value = prevGrade;
+        return;
+      }
+      APP_STATE.config.grade = grade;
+      APP_STATE.config.lunchAfterPeriod = grade <= 3 ? 3 : 4;
+      const curList = GRADE_CURRICULUM_PRESETS[grade] || GRADE_CURRICULUM_PRESETS[5];
+      const spList = GRADE_SPECIALIST_PRESETS[grade] || [];
+      APP_STATE.config.curriculum = JSON.parse(JSON.stringify(curList));
+      APP_STATE.config.specialists = JSON.parse(JSON.stringify(spList));
+      APP_STATE.config.specialists.forEach(sp => ensureSpecialistSlotGrid_(sp));
+      renderSetupForm();
+    }
+
+    function addSpecialistRow() {
+      const existingNames = new Set((APP_STATE.config.specialists || []).map(s => s.subject));
+      const candidate = (APP_STATE.config.curriculum || []).map(c => c.subject).find(nm => !existingNames.has(nm) && nm !== '국어' && nm !== '수학') || '음악';
+      const newIdx = (APP_STATE.config.specialists || []).length;
+      const uniqueColor = pickUniqueColorClient_(newIdx, candidate);
+      const newSp = {
+        id: 'sp_' + Date.now(),
+        subject: candidate,
+        classLabel: candidate,
+        parentSubject: '',
+        weeklyHours: 0,
+        color: uniqueColor,
+        hwpxCheck: true,
+        allowedDays: [1, 1, 1, 1, 1],
+        periodRule: candidate === '미술' ? 'consecutive2' : 'all',
+        minDaily: 1,
+        maxDaily: 5,
+        noGap: false,
+        peColorMode: false
+      };
+      ensureSpecialistSlotGrid_(newSp);
+      APP_STATE.config.specialists.push(newSp);
+      renderSetupForm();
+    }
+
+    function updateCurriculumField(idx, field, val) {
+      if (field === 'subject') {
+        const clean = String(val || '').trim();
+        APP_STATE.config.curriculum[idx].subject = clean;
+        if (clean === '미술') APP_STATE.config.curriculum[idx].isConsecutive = true;
+      } else {
+        APP_STATE.config.curriculum[idx][field] = val === '' ? '' : Math.max(0, Number(val));
+      }
+      renderSetupForm();
+    }
+
+    function addCurriculumRow() {
+      APP_STATE.config.curriculum.push({ subject: '새과목', standard: 34, prevCum: 0, actual: 1, isConsecutive: false });
+      renderSetupForm();
+    }
+
+    function removeCurriculumRow(idx) {
+      if (APP_STATE.config.curriculum.length <= 1) {
+        alert('최소 1개 이상의 과목이 필요합니다.');
+        return;
+      }
+      APP_STATE.config.curriculum.splice(idx, 1);
+      renderSetupForm();
+    }
+
+
+    function removeSpecialistRow(idx) {
+      APP_STATE.config.specialists.splice(idx, 1);
+      renderSetupForm();
+    }
+
+
+    /* =================================================================
+     *  5. 실제 구글 시트 연동 액션 핸들러
+     * ================================================================= */
+    async function onChangeWeek(sheetName) {
+      if (!sheetName) return;
+      setBusy(true, '시트 이동 중...');
+      try {
+        const state = await runGas('activateWeekSheet', sheetName);
+        applyServerState(state, true);
+      } catch (err) {
+        alert('시트 이동 오류: ' + err.message);
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    async function refreshCurrentGuide(showLoader) {
+      if (APP_STATE.isBusy) return;
+
+      // 버튼으로 누른 새로고침
+      if (showLoader) {
+        setBusy(true, '시트 상태 확인 중...');
+        try {
+          const state = await runGas('getInitialAppState');
+          applyServerState(state, true);
+        } catch (err) {
+          alert('상태 조회 오류: ' + err.message);
+        } finally {
+          setBusy(false);
+        }
+        return;
+      }
+
+      // 자동 새로고침: 앞선 요청이 끝나지 않았거나 창이 가려져 있으면 건너뜀
+      if (APP_STATE.pollInFlight || document.hidden || APP_STATE.activeTab !== 'ops') return;
+      APP_STATE.pollInFlight = true;
+      const seqAtStart = APP_STATE.actionSeq;
+      try {
+        const state = await runGas('getInitialAppState');
+        // 기다리는 사이 다른 작업을 시작했거나 설정 화면으로 옮겼으면, 늦게 온 결과는 버림(입력 중인 값 보호)
+        if (APP_STATE.actionSeq === seqAtStart && !APP_STATE.isBusy && APP_STATE.activeTab === 'ops') {
+          applyServerState(state, false);
+        }
+      } catch (err) {
+        /* 자동 새로고침 실패는 조용히 넘어감 */
+      } finally {
+        APP_STATE.pollInFlight = false;
+      }
+    }
+
+    async function handleRunAction(action, param) {
+      const here = '지금 열려 있는 탭의 ';
+      const confirmMap = {
+        clearSpec: here + '전담시간표 내용을 모두 지웁니다. 계속할까요?',
+        clearClass: here + '일반 학급시간표를 지웁니다(전담 수업 칸은 남습니다). 계속할까요?',
+        spec: here + '전담시간표 빈칸을 자동으로 채웁니다.\n미리 적어 둔 칸은 그대로 둡니다. 계속할까요?',
+        classAll: here + '모든 반 학급시간표 빈칸을 자동으로 채웁니다.\n이미 적혀 있는 칸은 그대로 둡니다. 계속할까요?',
+        classSingle: here + `${param}반 시간표 빈칸을 자동으로 채웁니다.\n내 반이 맞는지 확인해 주세요. 계속할까요?`,
+        nextWeek: '지금 열려 있는 탭의 다음 주 탭을 새로 만듭니다. 계속할까요?'
+      };
+      if (confirmMap[action] && !confirm(confirmMap[action])) return;
+
+      const msgMap = {
+        spec: '전담 조건 반영 임의 배치 중...',
+        classAll: '전체 학급시간표 임의 배치 중...',
+        classSingle: `${param}반 학급시간표 배치 중...`,
+        nextWeek: '다음주 탭 생성 중...',
+        hwpx: '판정 확인 및 HWPX 준비 중...',
+        clearSpec: '전담시간표 초기화 중...',
+        clearClass: '학급시간표 초기화 중...',
+        noClassBg: '수업 없는 칸 연회색 처리 중...',
+        sisuBox: '시수 칸 서식 적용 중...',
+        applyPeGrid: '체육 강당·운동장 시간표 반영 중...'
+      };
+
+      setBusy(true, msgMap[action] || '작업 실행 중...');
+      try {
+        const state = await runGas('sbRunAction', action, param || null);
+        applyServerState(state, action === 'applyPeGrid');
+      } catch (err) {
+        alert(err.message);
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    function validateSetupForm_() {
+      const cfg = APP_STATE.config;
+      if (!cfg) return false;
+      if (!(Number(cfg.classCount) >= 1 && Number(cfg.classCount) <= 15)) {
+        alert('학급 수를 1~15 사이로 입력해 주세요.');
+        return false;
+      }
+      if (!(Number(cfg.startWeek) >= 1 && Number(cfg.startWeek) <= 52)) {
+        alert('시작 주차를 1~52 사이로 입력해 주세요.');
+        return false;
+      }
+      if (!cfg.firstDate) {
+        alert('첫날(예: 2027-03-02)을 입력해 주세요.');
+        return false;
+      }
+      for (let i = 0; i < cfg.curriculum.length; i++) {
+        const c = cfg.curriculum[i];
+        if (!String(c.subject || '').trim()) {
+          alert(`교과 시수표 ${i + 1}번째 줄의 과목명이 비어 있습니다. 공란 없이 입력하거나 삭제(✕)해 주세요.`);
+          return false;
+        }
+        if (c.standard === '' || c.prevCum === '' || c.actual === '') {
+          alert(`[${c.subject}]의 시수 칸에 공란이 있습니다. 0 이상의 숫자를 입력해 주세요.`);
+          return false;
+        }
+      }
+      for (let j = 0; j < cfg.specialists.length; j++) {
+        const sp = cfg.specialists[j];
+        if (!String(sp.subject || '').trim()) {
+          alert(`전담과목 ${j + 1}번째 항목의 과목명이 비어 있습니다. 공란 없이 입력하거나 삭제(✕)해 주세요.`);
+          return false;
+        }
+        const minD = Number(sp.minDaily) || 1;
+        const maxD = Number(sp.maxDaily) || 5;
+        if (minD > maxD) {
+          alert(`[${sp.subject}]의 일일 차시는 최소(${minD})가 최대(${maxD})보다 클 수 없습니다.`);
+          return false;
+        }
+      }
+      return true;
+    }
+
+    async function handleInstallSheet() {
+      if (!validateSetupForm_()) return;
+      const cfg = APP_STATE.config;
+      const busyMsg = '설치 설정 저장 및 주간학습안내 탭 생성 중...\n(약 5~10초 소요됩니다)';
+
+      setBusy(true, busyMsg);
+      try {
+        let res = await runGas('installWeeklyGuideSystem', cfg, false);
+        if (res && res.needConfirm) {
+          // 같은 주차 탭이 이미 있으면 지우기 전에 먼저 물어봄
+          setBusy(false);
+          const ok = confirm(
+            `'${res.tabName}' 탭이 이미 있습니다.\n` +
+            `계속하면 이 탭을 지우고 새 빈 탭으로 바꿉니다(적어 둔 시간표·학습내용이 사라집니다).\n\n` +
+            `설정만 바꾸려면 [취소]를 누르고 [설정만 저장]을 쓰세요.\n탭을 새로 만들까요?`);
+          if (!ok) return;
+          setBusy(true, busyMsg);
+          res = await runGas('installWeeklyGuideSystem', cfg, true);
+        }
+        const state = await runGas('getInitialAppState');
+        applyServerState(state, true);
+        switchView('ops');
+        alert(`'${res.createdTabName}' 탭 설치가 완료되었습니다.`);
+      } catch (err) {
+        alert('설치 오류: ' + err.message);
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    async function handleSaveSettingsOnly() {
+      if (!validateSetupForm_()) return;
+      setBusy(true, '설정 저장 중...');
+      try {
+        const state = await runGas('saveWeeklyGuideSettings', APP_STATE.config);
+        applyServerState(state, false);
+        alert('설정을 저장했습니다. (주차 탭은 그대로입니다)');
+      } catch (err) {
+        alert(err.message);
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    /* ---- 프로그램 업데이트 (GitHub 배포본 확인) ---- */
+    function updNotesText_(info) {
+      const notes = (info.notes || []).map(n => '• ' + n).join('\n');
+      return notes ? '\n\n바뀐 내용\n' + notes : '';
+    }
+
+    async function loadVersionInfo_() {
+      try {
+        const ver = await runGas('upGetVersion');
+        document.getElementById('verText').textContent = '버전 ' + ver;
+        const info = await runGas('upCheckInfo');
+        if (info && info.ok && info.hasUpdate) {
+          const box = document.getElementById('updNotice');
+          box.textContent = '새 버전이 있습니다 (' + info.latest + '). 위 [업데이트 확인]을 눌러 주세요.';
+          box.style.display = 'block';
+        }
+      } catch (e) { /* 확인 실패는 조용히 넘김 */ }
+    }
+
+    async function handleUpdateClick() {
+      const btn = document.getElementById('btnUpdate');
+      btn.disabled = true;
+      try {
+        const info = await runGas('upCheckInfo');
+        if (!info.ok) { alert('업데이트 확인에 실패했습니다.\n\n' + info.message); return; }
+        if (!info.hasUpdate) { alert('최신 버전입니다.\n현재 버전: ' + info.current); return; }
+        const ok = confirm('새 버전이 있습니다.\n현재: ' + info.current + '\n최신: ' + info.latest +
+          updNotesText_(info) +
+          '\n\n업데이트하면 프로그램 코드가 교체됩니다. 시간표와 설정은 그대로 남고, 이전 코드는 자동 백업됩니다.\n지금 업데이트할까요?');
+        if (!ok) return;
+        setBusy(true, '업데이트 중입니다. 잠시만 기다려 주세요...');
+        const res = await runGas('upApplyUpdate');
+        setBusy(false);
+        alert(res.message);
+      } catch (err) {
+        alert('업데이트 오류: ' + err.message);
+      } finally {
+        setBusy(false);
+        btn.disabled = false;
+      }
+    }
+
+    function escapeHtml_(str) {
+      return String(str == null ? '' : str).replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    window.onload = async function initApp() {
+      setBusy(true, '주간학습안내 시스템 불러오는 중...');
+      try {
+        const state = await runGas('getInitialAppState');
+        applyServerState(state, true);
+        if (!state.isInstalled) {
+          switchView('setup');
+        }
+      } catch (err) {
+        alert('초기화 오류: ' + err.message);
+      } finally {
+        setBusy(false);
+      }
+
+      loadVersionInfo_();
+      setInterval(() => refreshCurrentGuide(false), POLL_INTERVAL_MS);
+      window.addEventListener('focus', () => refreshCurrentGuide(false));
+    };
+  </script>
+</body>
+</html>
