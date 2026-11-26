@@ -5140,7 +5140,7 @@ function resetCompleteSystemConfig() {
  *  - (구글이 스크립트 스스로 코드를 고치는 것을 기본 프로젝트에서는 막아서, 자동 교체는 쓰지 않음)
  * ============================================================================ */
 
-var APP_VERSION = '2026-11-26.4';
+var APP_VERSION = '2026-11-26.5';
 
 var UPDATE_CFG = {
   REPO: 'KirmaBeatles/weekly-guide-release',
