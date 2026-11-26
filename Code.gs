@@ -5140,7 +5140,7 @@ function resetCompleteSystemConfig() {
  *  - (구글이 스크립트 스스로 코드를 고치는 것을 기본 프로젝트에서는 막아서, 자동 교체는 쓰지 않음)
  * ============================================================================ */
 
-var APP_VERSION = '2026-11-26.5';
+var APP_VERSION = '2026-11-26.6';
 
 var UPDATE_CFG = {
   REPO: 'KirmaBeatles/weekly-guide-release',
@@ -5244,6 +5244,7 @@ function upOpenUpdateHelper() {
       name: f.name,
       path: f.path,
       label: UPDATE_CFG.FILE_LABELS[f.name] || f.path,
+      url: 'https://github.com/' + UPDATE_CFG.REPO + '/blob/' + UPDATE_CFG.BRANCH + '/' + encodeURI(f.path),
       needed: upCompareVersions_(APP_VERSION, since) < 0
     };
   });
@@ -5320,7 +5321,12 @@ var UPDATE_HELPER_HTML = `<!DOCTYPE html>
   button { border: 0; border-radius: 6px; background: #1f3b63; color: #fff; font-weight: 700; padding: 7px 14px; cursor: pointer; white-space: nowrap; }
   button:disabled { background: #bdc1c6; cursor: wait; }
   button.done { background: #188038; }
-  textarea { width: 100%; height: 90px; font-size: 11px; margin-top: 6px; display: none; box-sizing: border-box; }
+  .acts { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+  .alt { font-size: 11px; color: #1a73e8; cursor: pointer; text-decoration: underline; background: none; border: 0; padding: 0; font-weight: 400; }
+  .chk { font-size: 11px; color: #188038; margin-top: 3px; display: none; }
+  .manual { display: none; margin: -2px 0 8px 0; padding: 8px 10px; border: 1px dashed #bdc1c6; border-radius: 8px; background: #fafbfc; font-size: 12px; }
+  .manual a { color: #1a73e8; }
+  textarea { width: 100%; height: 90px; font-size: 11px; margin-top: 6px; display: block; box-sizing: border-box; }
   .foot { margin-top: 10px; font-size: 11px; color: #5f6368; }
 </style></head>
 <body>
@@ -5331,6 +5337,7 @@ var UPDATE_HELPER_HTML = `<!DOCTYPE html>
   <ol>
     <li>이 창은 열어 둔 채, 스프레드시트 메뉴 <b>[확장 프로그램] → [Apps Script]</b> 를 엽니다. (새 탭이 열립니다)</li>
     <li>아래 <b>노란색 파일</b>마다 [복사]를 누르고, Apps Script 왼쪽 파일 목록에서 같은 파일을 눌러 <b>Ctrl+A → Ctrl+V</b>로 통째로 바꾼 뒤 <b>Ctrl+S</b>로 저장합니다.</li>
+    <li><b>붙여넣은 뒤 파일 맨 위 글자가 파일 아래 "맨 윗줄"과 같은지 확인</b>하세요. 다른 내용이 붙었으면 복사가 안 된 것이니 [복사가 안 되면]을 누르세요.</li>
     <li>끝나면 이 스프레드시트를 새로고침(F5)하세요.</li>
   </ol>
   <div id="files"></div>
@@ -5350,38 +5357,76 @@ var UPDATE_HELPER_HTML = `<!DOCTYPE html>
     row.innerHTML =
       '<div class="file' + (f.needed ? ' need' : '') + '">' +
         '<div><div class="nm">' + esc(f.label) + '</div>' +
-        '<div class="sub' + (f.needed ? ' need' : '') + '">' + (f.needed ? '이번에 바뀜 — 붙여넣기 필요' : '이번에 바뀌지 않음 — 건너뛰어도 됨') + '</div></div>' +
-        '<button id="btn' + i + '" disabled>불러오는 중…</button>' +
-      '</div><textarea id="ta' + i + '" readonly></textarea>';
+        '<div class="sub' + (f.needed ? ' need' : '') + '">' + (f.needed ? '이번에 바뀜 — 붙여넣기 필요' : '이번에 바뀌지 않음 — 건너뛰어도 됨') + '</div>' +
+        '<div class="chk" id="chk' + i + '"></div></div>' +
+        '<div class="acts"><button id="btn' + i + '" disabled>불러오는 중…</button>' +
+        '<button class="alt" id="alt' + i + '">복사가 안 되면</button></div>' +
+      '</div>' +
+      '<div class="manual" id="man' + i + '">' +
+        '<b>방법 1.</b> 아래 칸 안을 한 번 클릭한 뒤 <b>Ctrl+A → Ctrl+C</b> 로 복사합니다.<br>' +
+        '<b>방법 2.</b> <a href="' + esc(f.url) + '" target="_blank">GitHub에서 열기</a> → 코드 창 오른쪽 위 <b>"Copy raw file"(복사 아이콘)</b> 을 누릅니다.' +
+        '<textarea id="ta' + i + '" readonly></textarea>' +
+      '</div>';
     box.appendChild(row);
     document.getElementById('btn' + i).onclick = function () { copyFile(i); };
+    document.getElementById('alt' + i).onclick = function () { showManual(i); };
     google.script.run
       .withSuccessHandler(function (text) {
         TEXTS[i] = text;
         var b = document.getElementById('btn' + i);
         b.disabled = false; b.textContent = '복사';
+        var c = document.getElementById('chk' + i);
+        c.style.display = 'block';
+        c.textContent = '붙여넣은 뒤 맨 윗줄: ' + firstLine(text);
       })
       .withFailureHandler(function (err) {
         var b = document.getElementById('btn' + i);
         b.textContent = '불러오기 실패'; b.title = err && err.message ? err.message : '';
+        showManualLinkOnly(i);
       })
       .upGetFileText(f.path);
   });
 
-  function markDone(i) {
-    var b = document.getElementById('btn' + i);
-    b.classList.add('done'); b.textContent = '복사됨 ✓ (' + TEXTS[i].length.toLocaleString() + '자)';
+  /* 붙여넣은 결과를 확인할 수 있도록, 파일에서 글자가 있는 첫 줄을 보여 줌 */
+  function firstLine(text) {
+    var lines = String(text).split('\\n');
+    for (var k = 0; k < lines.length && k < 40; k++) {
+      var t = lines[k].replace(/^[\\s\\/*=#-]+/, '').replace(/[\\s\\/*=#-]+$/, '');
+      if (t.length >= 4) return t.slice(0, 50);
+    }
+    for (var m = 0; m < lines.length; m++) { if (lines[m].trim()) return lines[m].trim().slice(0, 50); }
+    return '';
   }
-  function showFallback(i) {
+
+  function showManual(i) {
+    var box2 = document.getElementById('man' + i);
+    box2.style.display = 'block';
     var ta = document.getElementById('ta' + i);
-    ta.style.display = 'block'; ta.value = TEXTS[i]; ta.focus(); ta.select();
+    if (TEXTS[i] != null) { ta.value = TEXTS[i]; } else { ta.style.display = 'none'; }
+  }
+  function showManualLinkOnly(i) { showManual(i); }
+
+  function markDone(i, how) {
     var b = document.getElementById('btn' + i);
-    b.textContent = '아래 칸에서 Ctrl+C';
+    b.classList.add('done');
+    b.textContent = '복사했습니다 (' + TEXTS[i].length.toLocaleString() + '자)';
+    var c = document.getElementById('chk' + i);
+    c.style.display = 'block';
+    c.textContent = '붙여넣은 뒤 맨 윗줄: ' + firstLine(TEXTS[i]) + '  ← 이렇게 시작하는지 확인하세요';
   }
   function copyFile(i) {
     var t = TEXTS[i];
     if (t == null) return;
-    var ok = false;
+    /* 1순위: 브라우저 클립보드 API (성공/실패를 정확히 알려 줌) */
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(t).then(function () { markDone(i); }, function () { legacyCopy(i); });
+    } else {
+      legacyCopy(i);
+    }
+  }
+  /* 2순위: 예전 방식. 성공이라고 해도 실제로는 안 될 수 있어서, 확인 안내와 수동 칸을 함께 열어 둠 */
+  function legacyCopy(i) {
+    var t = TEXTS[i], ok = false;
     try {
       var tmp = document.createElement('textarea');
       tmp.value = t; tmp.style.position = 'fixed'; tmp.style.opacity = '0';
@@ -5389,12 +5434,12 @@ var UPDATE_HELPER_HTML = `<!DOCTYPE html>
       ok = document.execCommand('copy');
       document.body.removeChild(tmp);
     } catch (e) { ok = false; }
-    if (ok) { markDone(i); return; }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(t).then(function () { markDone(i); }, function () { showFallback(i); });
-    } else {
-      showFallback(i);
-    }
+    showManual(i);
+    var b = document.getElementById('btn' + i);
+    b.textContent = ok ? '복사 시도함 — 확인 필요' : '복사 안 됨 — 아래 방법 사용';
+    var c = document.getElementById('chk' + i);
+    c.style.display = 'block';
+    c.textContent = '붙여넣은 뒤 맨 윗줄: ' + firstLine(t) + '  ← 다르면 아래 방법으로 복사하세요';
   }
 </script>
 </body></html>`;
