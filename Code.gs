@@ -636,6 +636,18 @@ function getInitialAppState() {
   };
 }
 
+function sbPollStatus(selectedName) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var config = loadAppConfig_();
+  var target = ss.getActiveSheet();
+  var g = sbBuildGuideData_(target, config);
+  if (!g.isWeekly && selectedName) {
+    var sel = ss.getSheetByName(selectedName);
+    if (sel) g = sbBuildGuideData_(sel, config);
+  }
+  return { selectedSheetName: g.sheetName, guideData: g };
+}
+
 function activateWeekSheet(sheetName) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sh = ss.getSheetByName(sheetName);
@@ -1955,6 +1967,10 @@ function autoAssignSpecialistTimetable() {
   var specRuleBySubj = {};
   cycleSpecs.forEach(function (sp) { specRuleBySubj[ttNorm_(sp.subject)] = sp; });
 
+  var exWordSet = {};
+  String(config.excludeKeywords || '방학,휴업,휴일').split(',').forEach(function (w) {
+    var k = ttNorm_(w); if (k) exWordSet[k] = true;
+  });
   var specBlocked = {};
   var fixedGrids = {};
   var peKindGrids = {};
@@ -2009,7 +2025,8 @@ function autoAssignSpecialistTimetable() {
               specBusy[clsNum][p2][d2] = true;
               if (classValMat[clsNum]) {
 
-                if (!classGrid[clsNum][p2][d2] || !maps.byClassLabel[classGrid[clsNum][p2][d2]]) {
+                var curCv = classGrid[clsNum][p2][d2];
+                if (!curCv || (!maps.byClassLabel[curCv] && !exWordSet[curCv.replace(/\([^)]*\)/g, '')])) {
                   classValMat[clsNum][p2][d2] = cLabel;
                   classColorMat[clsNum][p2][d2] = cellColor;
                   classGrid[clsNum][p2][d2] = cLabel;
@@ -2774,6 +2791,7 @@ function ttRunClassTimetableAssign_(targetCls) {
     }
   });
 
+  var shortMsgs = [];
   targetBlocks.forEach(function (cb) {
     var cls = cb.cls;
     var blanks = [];
@@ -2799,7 +2817,7 @@ function ttRunClassTimetableAssign_(targetCls) {
     Object.keys(generalCounts).forEach(function (subj) {
       var need = Math.max(0, (generalCounts[subj] || 0) - (existingCnt[subj] || 0) - (ccOffset[subj] || 0));
       for (var k = 0; k < need; k++) {
-        if (!blanks.length) break;
+        if (!blanks.length) { shortMsgs.push(layout.gradePrefix + cls + ' ' + subj + ' ' + (need - k) + '시간'); break; }
         blanks.sort(function (a, b) {
           return ((dayCnt[a.d][subj] || 0) - (dayCnt[b.d][subj] || 0)) || (Math.random() - 0.5);
         });
@@ -2820,7 +2838,12 @@ function ttRunClassTimetableAssign_(targetCls) {
 
   SpreadsheetApp.flush();
   var secTaken = (Math.round((Date.now() - tStart) / 100) / 10) + '초';
-  ss.toast((targetCls ? layout.gradePrefix + targetCls : '전체 학급') + ' 시간표 배치를 완료했습니다. (' + secTaken + ')', '학급시간표 배치', 4);
+  if (shortMsgs.length) {
+    ss.toast('빈칸이 모자라 넣지 못한 과목: ' + shortMsgs.join(', ') +
+      '\n수업시수(B35)·실시 시수와 미리 적어 둔 칸을 확인해 주세요.', '⚠ 학급시간표 배치 (' + secTaken + ')', 12);
+  } else {
+    ss.toast((targetCls ? layout.gradePrefix + targetCls : '전체 학급') + ' 시간표 배치를 완료했습니다. (' + secTaken + ')', '학급시간표 배치', 4);
+  }
 }
 
 function ttGetConsecutivePeriodPairs_(lunchAfter) {
@@ -3112,7 +3135,14 @@ function addNextWeekTab() {
     protectAllSheets(dst);
     sbEnsureSidebarButton_(dst);
     SpreadsheetApp.flush();
-    ss.toast('\'' + nextName + '\' 탭을 생성했습니다. ([시간표 도구 열기] 버튼이 안 보이면 새로고침(F5))', '다음주 추가', 7);
+    var doneMsg = '\'' + nextName + '\' 탭을 생성했습니다. ([시간표 도구 열기] 버튼이 안 보이면 새로고침(F5))';
+
+    var copiedB35 = String(dst.getRange(ttGetB35Row_(hr), 2).getDisplayValue() || '').trim();
+    if (/^\d{5}$/.test(copiedB35) && copiedB35.indexOf('0') >= 0) {
+      ss.toast(doneMsg + '\n지난주 수업시수(B' + ttGetB35Row_(hr) + ': ' + copiedB35 + ')를 그대로 가져왔습니다. 이번 주 수업시수가 맞는지 확인해 주세요.', '다음주 추가', 12);
+    } else {
+      ss.toast(doneMsg, '다음주 추가', 7);
+    }
   } finally {
     lock.releaseLock();
   }
@@ -5040,16 +5070,8 @@ function hwpxZip_(entries) {
   var u16 = function (arr, v) { arr.push(v & 0xFF, (v >>> 8) & 0xFF); };
   var u32 = function (arr, v) { arr.push(v & 0xFF, (v >>> 8) & 0xFF, (v >>> 16) & 0xFF, (v >>> 24) & 0xFF); };
   entries.forEach(function (e) {
-    var raw = e.bytes, size = raw.length, data, crc, method;
-    if (e.store) {
-      method = 0; crc = hwpxCrc32_(raw); data = raw;
-    } else {
-      var gz = Utilities.gzip(Utilities.newBlob(raw)).getBytes();
-      var hl = hwpxGzipHeaderLen_(gz), n = gz.length;
-      crc = ((gz[n - 8] & 0xFF) | ((gz[n - 7] & 0xFF) << 8) | ((gz[n - 6] & 0xFF) << 16) | ((gz[n - 5] & 0xFF) << 24)) >>> 0;
-      data = Array.prototype.slice.call(gz, hl, n - 8);
-      method = 8;
-    }
+    var pc = e.pre || hwpxPrecompress_(e.bytes, e.store);
+    var size = pc.size, data = pc.data, crc = pc.crc, method = pc.method;
     var name = hwpxUtf8_(e.name);
     var local = [];
     u32(local, 0x04034b50); u16(local, 20); u16(local, 0x0800); u16(local, method);
@@ -5075,6 +5097,14 @@ function hwpxZip_(entries) {
   for (var k = 0; k < end.length; k++) out.push(end[k]);
   for (var j = 0; j < out.length; j++) if (out[j] > 127) out[j] -= 256;
   return out;
+}
+
+function hwpxPrecompress_(raw, store) {
+  if (store) return { data: raw, crc: hwpxCrc32_(raw), method: 0, size: raw.length };
+  var gz = Utilities.gzip(Utilities.newBlob(raw)).getBytes();
+  var hl = hwpxGzipHeaderLen_(gz), n = gz.length;
+  var crc = ((gz[n - 8] & 0xFF) | ((gz[n - 7] & 0xFF) << 8) | ((gz[n - 6] & 0xFF) << 16) | ((gz[n - 5] & 0xFF) << 24)) >>> 0;
+  return { data: Array.prototype.slice.call(gz, hl, n - 8), crc: crc, method: 8, size: raw.length };
 }
 
 function hwpxGzipHeaderLen_(gz) {
@@ -5185,7 +5215,7 @@ function resetCompleteSystemConfig() {
   Logger.log('모든 설정과 양식 캐시가 초기화되었습니다. 사이드바를 다시 열거나 새로고침해 주세요.');
 }
 
-var APP_VERSION = '2026-12-06.6';
+var APP_VERSION = '2026-12-06.7';
 
 var UPDATE_CFG = {
   REPO: 'KirmaBeatles/weekly-guide-release',
@@ -5973,7 +6003,7 @@ var BTN_IMG = {
   ].join('')
 };
 
-var G12_HWPX_VER = '2026-12-06.g12-12';
+var G12_HWPX_VER = '2026-12-06.g12-13';
 
 function hwpxValidateTemplateGrade12_(files) {
   var sec = hwpxFileText_(files, 'Contents/section0.xml');
@@ -6015,6 +6045,7 @@ function hwpxGetOrBuildGrade12Zip_(ss, sheet, tpl, config) {
       '주간학습안내', 10
     );
 
+    var prep = hwpxPrepareGrade12_(tpl.files, data, config);
     var zipEntries = [];
     var allNotes = [];
     var missingClasses = [];
@@ -6025,7 +6056,7 @@ function hwpxGetOrBuildGrade12Zip_(ss, sheet, tpl, config) {
       var clsStr = String(c);
       if (!data.classes[clsStr]) missingClasses.push(gradeNum + '-' + clsStr);
 
-      var built = hwpxBuildSingleClassGrade12_(tpl.files, data, config, clsStr);
+      var built = hwpxBuildSingleClassGrade12_(prep, data, config, clsStr);
       (built.warnings || []).forEach(function (w) {
         if (!warnGroups[w]) { warnGroups[w] = []; warnOrder.push(w); }
         if (warnGroups[w].indexOf(clsStr) < 0) warnGroups[w].push(clsStr);
@@ -6154,6 +6185,19 @@ function hwpxReadWeekGrade12_(sheet, config) {
   }
 
   var layout = ttScanLayout_(sheet, hr, config);
+
+  var allBlocks = layout.classes.concat(layout.specialists);
+  var hexAll = null, hx0 = 0, hy0 = 0;
+  if (allBlocks.length) {
+    var br0 = Infinity, bc0 = Infinity, br1 = 0, bc1 = 0;
+    allBlocks.forEach(function (b) {
+      br0 = Math.min(br0, b.row + 1); bc0 = Math.min(bc0, b.col + 1);
+      br1 = Math.max(br1, b.row + 5); bc1 = Math.max(bc1, b.col + 5);
+    });
+    hy0 = br0; hx0 = bc0;
+    hexAll = hwpxFontHexGrid_(sheet.getRange(br0, bc0, br1 - br0 + 1, bc1 - bc0 + 1));
+  }
+  var hexAt = function (r, c) { return hexAll[r - hy0][c - hx0]; };
   var classes = {};
   var classColors = {};
 
@@ -6171,17 +6215,14 @@ function hwpxReadWeekGrade12_(sheet, config) {
       if (t6 && !sixExRe.test(t6)) days.push(APP_CFG.DAYS[sd]);
     }
     if (days.length) sixthPeriod[cb.cls] = days;
-    var rng = sheet.getRange(cb.row + 1, cb.col + 1, 5, 5);
-    var vals = rng.getDisplayValues();
-    var fCols = hwpxFontHexGrid_(rng);
     var grid = [];
     var cGrid = [];
     for (var p = 0; p < 5; p++) {
       var line = [];
       var cLine = [];
       for (var d = 0; d < 5; d++) {
-        line.push(String(vals[p][d] || '').replace(/\r/g, '').trim());
-        cLine.push(String(fCols[p][d] || '').trim());
+        line.push(String(cell(cb.row + 1 + p, cb.col + 1 + d) || '').replace(/\r/g, '').trim());
+        cLine.push(String(hexAt(cb.row + 1 + p, cb.col + 1 + d) || '').trim());
       }
       grid.push(line);
       cGrid.push(cLine);
@@ -6203,14 +6244,11 @@ function hwpxReadWeekGrade12_(sheet, config) {
         specColors[key].push(['', '', '', '', '']);
       }
     }
-    var sRng = sheet.getRange(sb.row + 1, sb.col + 1, 5, 5);
-    var sVals = sRng.getDisplayValues();
-    var sHex = hwpxFontHexGrid_(sRng);
     for (var p3 = 0; p3 < 5; p3++) {
       for (var d3 = 0; d3 < 5; d3++) {
-        var raw = String(sVals[p3][d3] || '').trim();
+        var raw = String(cell(sb.row + 1 + p3, sb.col + 1 + d3) || '').trim();
         if (!raw) continue;
-        if (!specColors[key][p3][d3] || specColors[key][p3][d3] === '#000000') specColors[key][p3][d3] = sHex[p3][d3];
+        if (!specColors[key][p3][d3] || specColors[key][p3][d3] === '#000000') specColors[key][p3][d3] = hexAt(sb.row + 1 + p3, sb.col + 1 + d3);
         var parts = raw.split(/[,/\s]+/);
         parts.forEach(function (tok) {
           var m = /^(?:[1-6]-)?([1-9]\d?)$/.exec(tok.trim());
@@ -6406,7 +6444,7 @@ function hwpxMatchClassSlotsGrade12_(clsGrid, lessons, config) {
   return { slots: slots, warnings: clsGrid ? warnings : [] };
 }
 
-function hwpxBuildSingleClassGrade12_(tplFiles, data, config, cls) {
+function hwpxPrepareGrade12_(tplFiles, data, config) {
   var header = hwpxFileText_(tplFiles, 'Contents/header.xml');
   var section = hwpxFileText_(tplFiles, 'Contents/section0.xml');
   var head = {
@@ -6417,26 +6455,45 @@ function hwpxBuildSingleClassGrade12_(tplFiles, data, config, cls) {
   var doc = hxParse_(section);
   var found = hwpxFindTablesGrade12_(doc);
 
+  hwpxFillPage2Grade12_(found.classTables, data, head, config);
+
+  hwpxFillPage3Grade12_(found.extTables, data, head, config);
+
+  var names = tplFiles.map(function (f) { return f.name; });
+  if (names.indexOf('mimetype') < 0) names.unshift('mimetype');
+  else { names.splice(names.indexOf('mimetype'), 1); names.unshift('mimetype'); }
+
+  var pre = {};
+  names.forEach(function (name) {
+    if (name === 'mimetype' || name === 'Contents/section0.xml' || name === 'Preview/PrvText.txt') return;
+    var bytes;
+    if (name === 'Contents/header.xml') bytes = hwpxUtf8_(head.xml);
+    else if (name === 'Preview/PrvImage.png') bytes = Utilities.base64Decode(HWPX_BLANK_PNG);
+    else {
+      for (var i = 0; i < tplFiles.length; i++) if (tplFiles[i].name === name) bytes = tplFiles[i].blob.getBytes();
+    }
+    pre[name] = hwpxPrecompress_(bytes, false);
+  });
+
+  return { docJson: JSON.stringify(doc), names: names, pre: pre };
+}
+
+function hwpxBuildSingleClassGrade12_(prep, data, config, cls) {
+  if (Array.isArray(prep)) prep = hwpxPrepareGrade12_(prep, data, config);
+  var doc = JSON.parse(prep.docJson);
+  var found = hwpxFindTablesGrade12_(doc);
+
   var clsGrid = data.classes[cls] || null;
   var matched = hwpxMatchClassSlotsGrade12_(clsGrid, data.lessons, config);
   var slots = matched.slots;
 
   hwpxFillPage1Grade12_(found.main, data, config, cls, slots);
 
-  hwpxFillPage2Grade12_(found.classTables, data, head, config);
-
-  hwpxFillPage3Grade12_(found.extTables, data, head, config);
-
   var sec = hxFirst_(doc, 'hs:sec') || doc;
   hxKids_(sec, 'hp:p').forEach(function (p) { hxStrip_(p, 'hp:linesegarray'); });
   hxStrip_(found.main, 'hp:linesegarray');
   found.classTables.forEach(function (tbl) { hxStrip_(tbl, 'hp:linesegarray'); });
   found.extTables.forEach(function (tbl) { hxStrip_(tbl, 'hp:linesegarray'); });
-
-  var entries = [];
-  var names = tplFiles.map(function (f) { return f.name; });
-  if (names.indexOf('mimetype') < 0) names.unshift('mimetype');
-  else { names.splice(names.indexOf('mimetype'), 1); names.unshift('mimetype'); }
 
   var gradeStr = (Number(config.grade) || 2) + '학년';
   var dt = data.date;
@@ -6445,17 +6502,11 @@ function hwpxBuildSingleClassGrade12_(tplFiles, data, config, cls) {
     '<' + dt.m1 + '월 ' + dt.d1 + '일 - ' + dt.m2 + '월 ' + dt.d2 + '일(' + dt.week + '주)><' + gradeStr + ' ' + cls + '반>'
   ].join('\r\n') + '\r\n';
 
-  names.forEach(function (name) {
-    var bytes;
-    if (name === 'mimetype') bytes = hwpxUtf8_('application/hwp+zip');
-    else if (name === 'Contents/section0.xml') bytes = hwpxUtf8_(hxSerialize_(doc));
-    else if (name === 'Contents/header.xml') bytes = hwpxUtf8_(head.xml);
-    else if (name === 'Preview/PrvText.txt') bytes = hwpxUtf8_(preview);
-    else if (name === 'Preview/PrvImage.png') bytes = Utilities.base64Decode(HWPX_BLANK_PNG);
-    else {
-      for (var i = 0; i < tplFiles.length; i++) if (tplFiles[i].name === name) bytes = tplFiles[i].blob.getBytes();
-    }
-    entries.push({ name: name, bytes: bytes, store: name === 'mimetype' });
+  var entries = prep.names.map(function (name) {
+    if (name === 'mimetype') return { name: name, bytes: hwpxUtf8_('application/hwp+zip'), store: true };
+    if (name === 'Contents/section0.xml') return { name: name, bytes: hwpxUtf8_(hxSerialize_(doc)) };
+    if (name === 'Preview/PrvText.txt') return { name: name, bytes: hwpxUtf8_(preview) };
+    return { name: name, pre: prep.pre[name] };
   });
 
   return { bytes: hwpxZip_(entries), warnings: matched.warnings };
@@ -6885,4 +6936,4 @@ function hwpxFillPage3Grade12_(extTables, data, head, config) {
   });
 }
 
-var G12_BUNDLED_VER = '2026-12-06.g12-12';
+var G12_BUNDLED_VER = '2026-12-06.g12-13';

@@ -1331,7 +1331,7 @@
       }
     }
 
-    async function refreshCurrentGuide(showLoader) {
+    async function refreshCurrentGuide(showLoader, full) {
       if (APP_STATE.isBusy) return;
 
       if (showLoader) {
@@ -1351,7 +1351,16 @@
       APP_STATE.pollInFlight = true;
       const seqAtStart = APP_STATE.actionSeq;
       try {
-        const state = await runGas('getInitialAppState');
+
+        let state = full
+          ? await runGas('getInitialAppState')
+          : await runGas('sbPollStatus', APP_STATE.selectedSheetName || '');
+        if (!full && state && state.guideData && state.guideData.isWeekly &&
+            !(APP_STATE.weekList || []).some(w => w.name === state.selectedSheetName)) {
+          state = await runGas('getInitialAppState');
+        } else if (!full && state) {
+          state.isInstalled = APP_STATE.isInstalled;
+        }
 
         if (APP_STATE.actionSeq === seqAtStart && !APP_STATE.isBusy && APP_STATE.activeTab === 'ops') {
           applyServerState(state, false);
@@ -1545,7 +1554,7 @@
 
       loadVersionInfo_();
       setInterval(() => refreshCurrentGuide(false), POLL_INTERVAL_MS);
-      window.addEventListener('focus', () => refreshCurrentGuide(false));
+      window.addEventListener('focus', () => refreshCurrentGuide(false, true));
     };
   </script>
 </body>
