@@ -356,6 +356,9 @@
       font-size: 12px;
     }
     .btn-danger-outline:hover:not(:disabled) { background: #fce8e6; opacity: 1; }
+
+    .neis-btns { display: flex; gap: 6px; margin-top: 6px; }
+    .neis-btns .btn { flex: 1; width: auto; height: 34px; font-size: 12px; padding: 0 4px; margin-bottom: 0; white-space: nowrap; }
     .update-box {
       margin: 10px 12px 0 12px;
       padding: 8px 10px;
@@ -658,10 +661,10 @@
         <label>웹앱 주소</label>
         <input type="text" id="neisUrl" placeholder="https://script.google.com/macros/s/…/exec">
       </div>
-      <div style="display:flex;gap:6px;margin-top:6px;">
-        <button class="btn btn-save-only" style="flex:1;" onclick="handleNeisSave()">저장</button>
-        <button class="btn btn-save-only" style="flex:1;" onclick="handleNeisCopy()">주소 복사</button>
-        <button class="btn btn-danger-outline" style="flex:1;" onclick="handleNeisClear()">지우기</button>
+      <div class="neis-btns">
+        <button class="btn btn-save-only" onclick="handleNeisSave()">저장</button>
+        <button class="btn btn-save-only" onclick="handleNeisCopy()">주소 복사</button>
+        <button class="btn btn-danger-outline" onclick="handleNeisClear()">지우기</button>
       </div>
       <div class="hint" id="neisInfo"></div>
       <div class="hint">
@@ -952,35 +955,52 @@
     }
 
     async function handleNeisSave() {
+      if (APP_STATE.isBusy) return;
       const url = document.getElementById('neisUrl').value;
+      setBusy(true, '웹앱 주소 저장 중...');
       try {
-        renderNeisLinkCard_(await runGas('neisSaveLink', url));
+        const info = await runGas('neisSaveLink', url);
+        document.getElementById('neisUrl').value = info.url || '';
+        renderNeisLinkCard_(info);
+        setBusy(false);
         alert('웹앱 주소를 저장했습니다.');
       } catch (e) {
+        setBusy(false);
         alert(e.message);
       }
     }
 
     async function handleNeisClear() {
+      if (APP_STATE.isBusy) return;
       if (!confirm('저장된 웹앱 주소를 지울까요? (웹앱 배포 자체는 그대로입니다)')) return;
+      setBusy(true, '웹앱 주소 지우는 중...');
       try {
         const info = await runGas('neisClearLink');
         document.getElementById('neisUrl').value = '';
         renderNeisLinkCard_(info);
       } catch (e) {
         alert(e.message);
+      } finally {
+        setBusy(false);
       }
     }
 
     async function handleNeisCopy() {
-      const url = document.getElementById('neisUrl').value.trim();
-      if (!url) { alert('먼저 웹앱 주소를 저장해 주세요.'); return; }
+      let url = '';
+      try {
+        url = String((await runGas('neisGetLinkInfo')).url || '');
+      } catch (e) {   }
+      if (!url) { alert('저장된 웹앱 주소가 없습니다. 주소를 붙여 넣고 [저장]을 먼저 눌러 주세요.'); return; }
+      const typed = document.getElementById('neisUrl').value.trim();
       try {
         await navigator.clipboard.writeText(url);
-        alert('주소를 복사했습니다.');
+        alert('저장된 주소를 복사했습니다.' + (typed && typed !== url ? '\n(입력 칸의 고친 주소는 아직 저장되지 않았습니다)' : ''));
       } catch (e) {
         const ta = document.createElement('textarea');
-        ta.value = url; document.body.appendChild(ta); ta.select();
+        ta.value = url;
+        ta.setAttribute('readonly', '');
+        ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;';
+        document.body.appendChild(ta); ta.select();
         let done = false;
         try { done = document.execCommand('copy'); } catch (e2) {}
         ta.remove();
@@ -1032,7 +1052,7 @@
         : (gd.b35Status === '불일치'
           ? `<span class="badge badge-ng">불일치 (${gd.b35Sum}/${gd.sisuTotal})</span>`
           : (gd.b35Status === '확인필요'
-            ? `<span class="badge badge-ng">5자리로 적어 주세요</span>`
+            ? `<span class="badge badge-ng">0~6 다섯 자리로 적어 주세요</span>`
             : `<span class="badge badge-warn">미입력</span>`));
 
       const specChips = hasSpecs

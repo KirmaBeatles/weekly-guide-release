@@ -410,6 +410,27 @@ function mnManualSections_() {
           '• 업데이트 기능이 없던 예전 버전에서 바꾼 경우, 외부 연결(GitHub에서 새 버전 확인) 권한 승인 창이 한 번 뜹니다. 승인해 주세요. (처음부터 새 버전으로 설치했다면 설치 때 이미 승인했습니다.)\n' +
           '• 새 버전 확인과 복사만 자동이고, 코드를 바꾸는 붙여넣기는 선생님이 직접 합니다. (구글이 스크립트가 스스로 코드를 고치는 것을 막아 두었기 때문입니다.)']
       ]
+    },
+    {
+      title: '⑨ 나이스 시간표 자동입력 연동 — 쓰는 학년만 (선택)',
+      rows: [
+        ['연결 주소 만들기', '도구 창 [⚙️ 학년·전담 설치설정]\n→ 6. 나이스 시간표 자동입력 연동',
+          '• [확장 프로그램] → [Apps Script] → 오른쪽 위 [배포] → [새 배포] → 유형 "웹 앱", 실행 사용자 "나", 액세스 권한 "모든 사용자" → [배포]\n' +
+          '• 나온 웹 앱 URL(…/exec)을 6번 카드에 붙여 넣고 [저장]합니다. [주소 복사]로 저장된 주소를 학년 선생님들께 전해 주세요.\n' +
+          '• 선생님들은 나이스 입력기 창의 [연결 주소]에 붙여 넣고 [연결 확인]을 누릅니다.'],
+        ['주소 공유', '',
+          '• 주소를 아는 사람은 이 시트의 학년 시간표와 학교 이름을 볼 수 있습니다. 같은 학년 선생님끼리만 공유해 주세요.'],
+        ['보결 칸', '체육(4) · 영어(4)',
+          '• 나이스에는 보결이어도 원래 선생님으로 들어갑니다. 영어(4)는 영어 전담 선생님, 국어(1)은 그 반 담임 선생님입니다.\n' +
+          '• 다른 반 선생님 이름은 보결 담당이 나중에 기안으로 바꿉니다.'],
+        ['외부강사 수업', '설치설정 3번의 전담마다\n"나이스에는 담임 선생님 이름으로 입력"',
+          '• 외부강사 수업처럼 전담 선생님이 따로 없는 전담은 이 칸을 체크하면 나이스에 담임 선생님 이름으로 들어갑니다.\n' +
+          '• 체크를 바꾼 뒤에는 [설정만 저장]을 눌러 주세요.'],
+        ['업데이트 뒤', '[배포] → [배포 관리]',
+          '• 웹앱은 배포할 때의 코드로 고정됩니다. 프로그램을 업데이트한 뒤에는 [배포 관리] → 연필 → 버전 "새 버전" → [배포]를 해 주세요. (주소는 그대로)'],
+        ['판정 확인', '',
+          '• 입력기는 반마다 판정(일치·불일치)도 함께 받습니다. 나이스에 넣기 전에 판정이 모두 "일치"인지 먼저 확인해 주세요.']
+      ]
     }
   ];
 }
@@ -1007,6 +1028,10 @@ function ttStructuralDiff_(prev, next) {
   if (specSig(prev) !== specSig(next)) diff.push('전담 구성(전담표명·학급표명·합산교과·초기시수·추가·삭제)');
   if (words(prev.changcheKeywords) !== words(next.changcheKeywords)) diff.push('창체로 세는 낱말');
   if (words(prev.excludeKeywords) !== words(next.excludeKeywords)) diff.push('시수에서 빼는 낱말');
+
+  if (String(prev.firstDate || '') !== String(next.firstDate || '')) diff.push('첫날');
+  if (Number(prev.startWeek) !== Number(next.startWeek)) diff.push('시작 주차');
+  if (Number(prev.semester) !== Number(next.semester)) diff.push('학기');
   return diff;
 }
 
@@ -1018,6 +1043,10 @@ function saveWeeklyGuideSettings(config) {
   var prev = loadAppConfig_();
 
   var cleaned = ttCleanConfig_(config, { skipLabelCheck: true }).config;
+
+  var storedFirst = '';
+  try { storedFirst = String(JSON.parse(raw).firstDate || ''); } catch (e) {}
+  if (!storedFirst) prev.firstDate = cleaned.firstDate;
   var diff = ttStructuralDiff_(prev, cleaned);
   if (diff.length) {
     throw new Error(
@@ -1628,7 +1657,7 @@ function onEdit(e) {
       var rule = (b35Layout.classes.length || b35Layout.specialists.length)
         ? ttResolveDailyPeriods_(sheet, hr, b35Layout, sisuInfo) : null;
 
-      if (rule && !rule.b35Invalid) {
+      if (rule && rule.hasB35) {
 
         var clr = ttApplyNoClassBackgrounds_(sheet, b35Layout, rule.periods, config, rule.hasB35);
         if (clr && (clr.cls || clr.spec)) {
@@ -3187,7 +3216,7 @@ function addNextWeekTab() {
     var doneMsg = '\'' + nextName + '\' 탭을 생성했습니다. ([시간표 도구 열기] 버튼이 안 보이면 새로고침(F5))';
 
     var copiedB35 = String(dst.getRange(ttGetB35Row_(hr), 2).getDisplayValue() || '').trim();
-    if (/^\d{5}$/.test(copiedB35) && copiedB35.indexOf('0') >= 0) {
+    if (/^[0-6]{5}$/.test(copiedB35) && copiedB35.indexOf('0') >= 0) {
       ss.toast(doneMsg + '\n지난주 수업시수(B' + ttGetB35Row_(hr) + ': ' + copiedB35 + ')를 그대로 가져왔습니다. 이번 주 수업시수가 맞는지 확인해 주세요.', '다음주 추가', 12);
     } else {
       ss.toast(doneMsg, '다음주 추가', 7);
@@ -3729,7 +3758,7 @@ function designSisuBox_(sh) {
   var aCell = sh.getRange(row, 1), bCell = sh.getRange(row, 2), cCell = sh.getRange(row, 3);
   var cur = String(bCell.getDisplayValue() || '').trim();
   if (/^\d{1,4}$/.test(cur) && typeof bCell.getValue() === 'number') cur = ('00000' + cur).slice(-5);
-  var val = /^\d{5}$/.test(cur) ? cur : '66566';
+  var val = /^[0-6]{5}$/.test(cur) ? cur : '66566';
   bCell.setNumberFormat('@').setValue(val);
 
   aCell.setValue('시수').setBackground('#1f3b63').setFontColor('#ffffff').setFontWeight('bold')
@@ -3760,7 +3789,7 @@ function ttEvaluateB35AndMarkC35_(sheet, hr, preloadedSisuInfo) {
   if (/^\d{1,4}$/.test(raw) && typeof bCell.getValue() === 'number') {
     raw = ('00000' + raw).slice(-5);
   }
-  if (!/^\d{5}$/.test(raw)) {
+  if (!/^[0-6]{5}$/.test(raw)) {
 
     var badMark = raw ? '확인필요' : '미입력';
     if (String(cCell.getDisplayValue() || '').trim() !== badMark) {
@@ -3785,7 +3814,7 @@ function ttEvaluateB35AndMarkC35_(sheet, hr, preloadedSisuInfo) {
 }
 
 function ttB35InvalidMsg_(rule) {
-  return 'B' + rule.b35Row + ' 수업시수가 "' + (rule.b35Raw || rule.raw || '') + '"입니다. 월~금 수업 교시 수를 5자리 숫자로 적어 주세요. (예: 66566)';
+  return 'B' + rule.b35Row + ' 수업시수가 "' + (rule.b35Raw || rule.raw || '') + '"입니다. 월~금 수업 교시 수를 5자리 숫자로 적어 주세요. 한 자리는 0~6입니다. (예: 66566)';
 }
 
 function ttResolveDailyPeriods_(sheet, hr, layout, sisuInfo) {
@@ -5331,7 +5360,7 @@ function resetCompleteSystemConfig() {
   Logger.log('모든 설정과 양식 캐시가 초기화되었습니다. 사이드바를 다시 열거나 새로고침해 주세요.');
 }
 
-var APP_VERSION = '2026-12-06.11';
+var APP_VERSION = '2026-12-06.12';
 
 var UPDATE_CFG = {
   REPO: 'KirmaBeatles/weekly-guide-release',
@@ -6125,7 +6154,7 @@ var BTN_IMG = {
   ].join('')
 };
 
-var G12_HWPX_VER = '2026-12-06.g12-14';
+var G12_HWPX_VER = '2026-12-06.g12-15';
 
 function hwpxValidateTemplateGrade12_(files) {
   var sec = hwpxFileText_(files, 'Contents/section0.xml');
@@ -6326,7 +6355,7 @@ function hwpxReadWeekGrade12_(sheet, config) {
   var sixthPeriod = {};
   var b35Raw = String(cell(ttGetB35Row_(hr), 2)).trim();
   if (/^\d{1,4}$/.test(b35Raw)) b35Raw = ('00000' + b35Raw).slice(-5);
-  var b35Digits = /^\d{5}$/.test(b35Raw) ? b35Raw.split('').map(Number) : null;
+  var b35Digits = /^[0-6]{5}$/.test(b35Raw) ? b35Raw.split('').map(Number) : null;
   var sixExWords = String((config && config.excludeKeywords) || '방학,휴업,휴일').split(',').map(hwpxNorm_).filter(Boolean);
   var sixExRe = new RegExp('^(' + (sixExWords.length ? sixExWords.map(ttRegexEscape_).join('|') : '휴일') + ')$');
   layout.classes.forEach(function (cb) {
@@ -7063,7 +7092,7 @@ var NEIS_CFG = {
   API: 1,
   URL_PROP: 'NEIS_WEBAPP_URL',
   PERIODS: 6,
-  VER: '2026-12-06.n2'
+  VER: '2026-12-06.n3'
 };
 
 function doGet(e) {
@@ -7491,7 +7520,7 @@ function neisGetLinkInfo() {
 }
 
 function neisNormalizeUrl_(url) {
-  var u = String(url || '').trim().replace(/[?#].*$/, '');
+  var u = String(url || '').trim().replace(/[?#].*$/, '').replace(/\/+$/, '');
   if (!u) throw new Error('웹앱 주소를 붙여 넣어 주세요.');
   if (/\/dev$/.test(u)) {
     throw new Error('/dev 로 끝나는 주소는 시험용이라 다른 선생님은 쓸 수 없습니다.\n[배포] → [새 배포]로 만든 /exec 로 끝나는 주소를 붙여 넣어 주세요.');
@@ -7513,5 +7542,5 @@ function neisClearLink() {
   return neisGetLinkInfo();
 }
 
-var G12_BUNDLED_VER = '2026-12-06.g12-14';
-var NEIS_BUNDLED_VER = '2026-12-06.n2';
+var G12_BUNDLED_VER = '2026-12-06.g12-15';
+var NEIS_BUNDLED_VER = '2026-12-06.n3';
