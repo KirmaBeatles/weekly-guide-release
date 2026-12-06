@@ -337,6 +337,10 @@ function mnManualSections_() {
           '• 시수표의 과목명과 같게 적습니다. 전담은 학급표명으로 적습니다.\n' +
           '• 괄호는 판정에서 빼고 셉니다(국어(도) → 국어).\n' +
           '• 창체로 세는 낱말은 창체로, 시수에서 빼는 낱말은 수업이 아닌 칸으로 셉니다.'],
+        ['보결 표시', '체육(4)  ·  국어(1)',
+          '• 다른 반 선생님이 들어가는 보결 시간은 과목 뒤 괄호에 그 선생님 반 번호를 적습니다(체육(4) = 4반 선생님).\n' +
+          '• 괄호 안이 숫자이면 그 과목으로 셉니다. 체육(4)는 체육 표에도 들어가고, 판정도 체육으로 셉니다.\n' +
+          '• 주간학습안내(hwpx)에는 괄호 없이 "체육"으로 나옵니다. [다음주 추가]를 하면 새 탭의 전담 칸에는 괄호 없이 과목 이름만 남습니다.'],
         ['판정 사유 읽기', '"불일치" 옆 칸',
           '• 미입력 / 작성중(○칸 남음): 아직 빈칸이 있습니다.\n' +
           '• 확인필요(○칸): 시수표에 없는 과목 이름이 있습니다(오타를 확인합니다).\n' +
@@ -785,6 +789,7 @@ function sbBuildGuideData_(sh, config) {
     lunchAfterPeriod: Number(config.lunchAfterPeriod) || (Number(config.grade) <= 3 ? 3 : 4),
     classes: classNums,
     b35: b35Info.hasB35 ? b35Info.digits.join('') : '미입력',
+    b35Row: b35Info.b35Row || 35,
     b35Status: !b35Info.hasB35 ? '미입력' : (b35Info.isMatch ? '일치' : '불일치'),
     b35Sum: b35Info.b35Sum || 0,
     sisuTotal: b35Info.sisuTotal || 0,
@@ -915,7 +920,8 @@ function ttCleanConfig_(config, opts) {
 
     var wHours = Math.max(0, Number(sp.weeklyHours) || 0);
     var isSpecPe = /^체육\(전/.test(sn) || /^체육\(전/.test(cLabel);
-    var peMode = !isSpecPe && (!!sp.peColorMode || (sn === '체육' && !parent));
+
+    var peMode = !isSpecPe && sn === '체육' && !parent;
     var color = String(sp.color || '').toLowerCase() || SUBJECT_COLOR_PRESETS[sn] || '#0b5394';
     if (!peMode && usedColors[color]) {
       color = pickAvailableColor_(usedColors, sn);
@@ -1839,9 +1845,16 @@ function ttHandleSpecCellEdit_(sheet, layout, hit, r, c, newVal, oldVal, config)
         ttClearSpecEntryIfMatch_(sheet, layout, ttNorm_(prevMeta.subject), p, d, clsNum, ttSpecFontColorArg_(prevMeta));
       }
       var targetCell = sheet.getRange(clsBlock.row + 1 + p, clsBlock.col + 1 + d);
-      targetCell.setValue(targetClassText);
-      targetCell.setFontColor(fontColor);
-      ttSetLayoutCell_(layout, clsBlock.row + 1 + p, clsBlock.col + 1 + d, targetClassText, fontColor);
+      if (prevLabel === targetClassText) {
+
+        targetCell.setFontColor(fontColor);
+        ttSetLayoutCell_(layout, clsBlock.row + 1 + p, clsBlock.col + 1 + d,
+          ttGetLayoutVal_(layout, clsBlock.row + 1 + p, clsBlock.col + 1 + d), fontColor);
+      } else {
+        targetCell.setValue(targetClassText);
+        targetCell.setFontColor(fontColor);
+        ttSetLayoutCell_(layout, clsBlock.row + 1 + p, clsBlock.col + 1 + d, targetClassText, fontColor);
+      }
     }
   });
 }
@@ -3078,16 +3091,20 @@ function addNextWeekTab() {
     var maps = ttBuildSpecialistMaps_(config);
     var layout = ttScanLayout_(dst, hr, config);
     var nwClearA1 = [];
+    var nwTagWrites = [];
     layout.classes.forEach(function (cb) {
       var cVals = ttLayoutSlice_(dst, layout, 'vals', cb.row + 1, cb.col + 1, 6, 5);
       for (var p = 0; p < 6; p++) {
         for (var d = 0; d < 5; d++) {
           var sub = ttNormalizeSubject_(cVals[p][d]);
           if (sub && !maps.byClassLabel[sub]) nwClearA1.push(nwA1_(cb.row + 1 + p, cb.col + 1 + d));
+
+          else if (sub && sub !== ttNorm_(cVals[p][d])) nwTagWrites.push({ r: cb.row + 1 + p, c: cb.col + 1 + d, v: sub });
         }
       }
     });
     ttClearCellsA1_(dst, nwClearA1);
+    ttWriteCellsBatched_(dst, nwTagWrites);
 
     var hRow = -1, hCol = -1;
     for (var rr = 0; rr < Math.min(maxR, 14) && hRow < 0; rr++) {
@@ -3099,7 +3116,8 @@ function addNextWeekTab() {
       var firstC = hCol + 1, lastC = hCol;
       for (var cc2 = firstC; cc2 < maxC; cc2++) {
         var h = ttNorm_(vals[hRow][cc2]);
-        if (!h) break;
+
+        if (!h || h === '합계') break;
         lastC = cc2;
       }
       var rowOf = {};
@@ -3148,7 +3166,16 @@ function addNextWeekTab() {
   }
 }
 
-function sbRunAction(action, param) {
+function sbRunAction(action, param, selectedName) {
+
+  if (selectedName) {
+    var ss0 = SpreadsheetApp.getActiveSpreadsheet();
+    var act0 = ss0.getActiveSheet();
+    if (!act0 || ttHeaderRow_(act0) < 0) {
+      var sel0 = ss0.getSheetByName(String(selectedName));
+      if (sel0 && ttHeaderRow_(sel0) > 0) ss0.setActiveSheet(sel0);
+    }
+  }
   switch (action) {
     case 'clearSpec':
       sbClearSpecialistTimetable();
@@ -3167,7 +3194,7 @@ function sbRunAction(action, param) {
       break;
     case 'nextWeek':
       addNextWeekTab();
-      break;
+      return getInitialAppState();
     case 'hwpx':
       makeWeeklyHwpx();
       break;
@@ -3550,7 +3577,13 @@ function ttParseClassNum_(text) {
 }
 
 function ttNormalizeSubject_(s) {
-  return ttNorm_(s);
+  return ttNorm_(s).replace(TT_COVER_TAG_RE, '');
+}
+
+var TT_COVER_TAG_RE = /[(（]\d{1,2}반?[)）]$/;
+
+function ttStripCoverTag_(s) {
+  return String(s == null ? '' : s).replace(/\s*[(（]\s*\d{1,2}\s*반?\s*[)）]\s*$/, '');
 }
 
 function ttNorm_(s) {
@@ -3883,7 +3916,8 @@ function hwpxCheckJudgments_(sheet, config) {
     for (var c = 0; c < cols; c++) {
       var fx = f[r][c];
       if (!fx || fx.indexOf(HWPX_CFG.JUDGE_MARK) < 0) continue;
-      if (v[r][c] !== '불일치') continue;
+
+      if (String(v[r][c]).trim() === '일치') continue;
 
       var label = '';
       for (var k = r - 1; k >= 0 && k >= r - 10; k--) {
@@ -3895,6 +3929,7 @@ function hwpxCheckJudgments_(sheet, config) {
       if (label && excludeHwpxSubjs[label]) continue;
 
       var why = c + 1 < cols ? String(v[r][c + 1]).trim() : '';
+      if (!why) why = String(v[r][c]).trim() || '판정 값 없음';
       bad.push('• ' + (label || sheet.getRange(top + r, 7 + c).getA1Notation()) + (why ? ' : ' + why : ''));
     }
   }
@@ -3993,7 +4028,8 @@ function hwpxReadWeek_(sheet, config) {
     for (var p = 0; p < 6; p++) {
       var line = [];
       for (var d = 0; d < 5; d++) {
-        var t = String(vals[p][d] || '').replace(/\r/g, '').trim();
+
+        var t = ttStripCoverTag_(String(vals[p][d] || '').replace(/\r/g, '').trim());
 
         line.push({ t: t, c: t ? hexGrid[p][d] : '#000000' });
       }
@@ -5215,7 +5251,7 @@ function resetCompleteSystemConfig() {
   Logger.log('모든 설정과 양식 캐시가 초기화되었습니다. 사이드바를 다시 열거나 새로고침해 주세요.');
 }
 
-var APP_VERSION = '2026-12-06.7';
+var APP_VERSION = '2026-12-06.8';
 
 var UPDATE_CFG = {
   REPO: 'KirmaBeatles/weekly-guide-release',
@@ -6003,7 +6039,7 @@ var BTN_IMG = {
   ].join('')
 };
 
-var G12_HWPX_VER = '2026-12-06.g12-13';
+var G12_HWPX_VER = '2026-12-06.g12-14';
 
 function hwpxValidateTemplateGrade12_(files) {
   var sec = hwpxFileText_(files, 'Contents/section0.xml');
@@ -6221,7 +6257,8 @@ function hwpxReadWeekGrade12_(sheet, config) {
       var line = [];
       var cLine = [];
       for (var d = 0; d < 5; d++) {
-        line.push(String(cell(cb.row + 1 + p, cb.col + 1 + d) || '').replace(/\r/g, '').trim());
+
+        line.push(ttStripCoverTag_(String(cell(cb.row + 1 + p, cb.col + 1 + d) || '').replace(/\r/g, '').trim()));
         cLine.push(String(hexAt(cb.row + 1 + p, cb.col + 1 + d) || '').trim());
       }
       grid.push(line);
@@ -6459,6 +6496,9 @@ function hwpxPrepareGrade12_(tplFiles, data, config) {
 
   hwpxFillPage3Grade12_(found.extTables, data, head, config);
 
+  var sec0 = hxFirst_(doc, 'hs:sec') || doc;
+  hxKids_(sec0, 'hp:p').forEach(function (p) { hxStrip_(p, 'hp:linesegarray'); });
+
   var names = tplFiles.map(function (f) { return f.name; });
   if (names.indexOf('mimetype') < 0) names.unshift('mimetype');
   else { names.splice(names.indexOf('mimetype'), 1); names.unshift('mimetype'); }
@@ -6489,11 +6529,7 @@ function hwpxBuildSingleClassGrade12_(prep, data, config, cls) {
 
   hwpxFillPage1Grade12_(found.main, data, config, cls, slots);
 
-  var sec = hxFirst_(doc, 'hs:sec') || doc;
-  hxKids_(sec, 'hp:p').forEach(function (p) { hxStrip_(p, 'hp:linesegarray'); });
   hxStrip_(found.main, 'hp:linesegarray');
-  found.classTables.forEach(function (tbl) { hxStrip_(tbl, 'hp:linesegarray'); });
-  found.extTables.forEach(function (tbl) { hxStrip_(tbl, 'hp:linesegarray'); });
 
   var gradeStr = (Number(config.grade) || 2) + '학년';
   var dt = data.date;
@@ -6936,4 +6972,4 @@ function hwpxFillPage3Grade12_(extTables, data, head, config) {
   });
 }
 
-var G12_BUNDLED_VER = '2026-12-06.g12-13';
+var G12_BUNDLED_VER = '2026-12-06.g12-14';

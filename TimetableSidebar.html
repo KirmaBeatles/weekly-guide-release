@@ -521,7 +521,7 @@
           </div>
 
           <button class="sub-btn" onclick="handleRunAction('noClassBg')">수업 없는 칸 연회색 칠하기</button>
-          <button class="sub-btn" onclick="handleRunAction('sisuBox')">현재 탭 시수 칸(B35) 서식 적용</button>
+          <button class="sub-btn" onclick="handleRunAction('sisuBox')">현재 탭 수업시수 칸 서식 적용</button>
           <button class="sub-btn" onclick="switchView('setup')">학년·전담 조건 인터뷰 다시 열기</button>
         </div>
       </details>
@@ -669,6 +669,19 @@
     };
 
     const POLL_INTERVAL_MS = 10000;
+
+    const POLL_IDLE_AFTER_MS = 10 * 60 * 1000;
+    const POLL_IDLE_INTERVAL_MS = 60000;
+    let lastUserActivityAt = Date.now();
+    let lastPollAt = 0;
+    function markUserActivity_() { lastUserActivityAt = Date.now(); }
+    function pollTick_() {
+      const now = Date.now();
+      const idle = now - lastUserActivityAt > POLL_IDLE_AFTER_MS;
+      if (idle && now - lastPollAt < POLL_IDLE_INTERVAL_MS) return;
+      lastPollAt = now;
+      refreshCurrentGuide(false);
+    }
 
     const SUBJECT_COLOR_PRESETS = {
       '영어': '#e67c00',
@@ -949,7 +962,7 @@
       const cc = gd.changche || { 자율: 0, 동아리: 0, 진로: 0 };
       body.innerHTML = `
         <div class="status-line">
-          <span>수업시수 (B35: <b>${escapeHtml_(gd.b35)}</b>)</span>
+          <span>수업시수 (B${gd.b35Row || 35}: <b>${escapeHtml_(gd.b35)}</b>)</span>
           ${b35Badge}
         </div>
         <div class="status-line">
@@ -1013,9 +1026,10 @@
       }).join('');
 
       const specs = cfg.specialists || [];
+
       const hasPe = specs.some(s =>
-        s.peColorMode ||
-        /^체육/.test(String(s.subject).trim()) ||
+        (String(s.subject || '').trim() === '체육' && !String(s.parentSubject || '').trim()) ||
+        /^체육\(전/.test(String(s.subject || '').trim()) ||
         /^체육\(전/.test(String(s.classLabel || '').trim())
       );
       document.getElementById('setupPeCard').style.display = hasPe ? 'block' : 'none';
@@ -1048,7 +1062,7 @@
             <div class="spec-row2">
               <input type="text" placeholder="합산교과(예:국어, 체육 / 비우면 동일)" title="입력 시 V2, W2...에 주당 시수 입력 칸 생성"
                      value="${escapeHtml_(sp.parentSubject || '')}"
-                     onchange="APP_STATE.config.specialists[${idx}].parentSubject = this.value.trim()">
+                     onchange="onChangeSpecialistParent(${idx}, this.value)">
               <input type="number" min="0" max="6" placeholder="초기시수(0)" title="초기 주당 시수 (합산교과 입력 시 시트 V5/W5에서 매주 변경 가능)"
                      value="${sp.weeklyHours != null ? sp.weeklyHours : 0}"
                      onchange="APP_STATE.config.specialists[${idx}].weeklyHours = Math.max(0, Number(this.value))">
@@ -1133,20 +1147,12 @@
     function syncSpecialistMetaFromSlotGrid_(sp) {
       const grid = ensureSpecialistSlotGrid_(sp);
       const days = [0, 0, 0, 0, 0];
-      let maxDayCap = 0;
       for (let d = 0; d < 5; d++) {
-        let daySum = 0;
         for (let p = 0; p < 6; p++) {
-          const v = Number(grid[p][d]) || 0;
-          if (v > 0) days[d] = 1;
-          daySum += v;
+          if ((Number(grid[p][d]) || 0) > 0) days[d] = 1;
         }
-        if (daySum > maxDayCap) maxDayCap = daySum;
       }
       sp.allowedDays = days;
-      if (maxDayCap > (Number(sp.maxDaily) || 5)) {
-        sp.maxDaily = maxDayCap;
-      }
     }
 
     function toggleSpecialistSlotCell(spIdx, p, d) {
@@ -1157,7 +1163,10 @@
       const next = cur === 1 ? 2 : (cur === 2 ? 0 : 1);
       grid[p][d] = next;
       syncSpecialistMetaFromSlotGrid_(sp);
-      renderSetupForm();
+
+      const mount = document.getElementById('spSlotGridMount_' + spIdx);
+      if (mount) mount.innerHTML = renderSpecialistSlotGridHtml_(sp, spIdx);
+      else renderSetupForm();
     }
 
     function setAllSpecialistSlots(spIdx, val) {
@@ -1231,6 +1240,18 @@
       renderSetupForm();
     }
 
+    function onChangeSpecialistParent(idx, rawVal) {
+      const sp = APP_STATE.config.specialists[idx];
+      sp.parentSubject = String(rawVal || '').trim();
+      const isSpecPe = /^체육\(전/.test(sp.subject || '') || /^체육\(전/.test(sp.classLabel || '');
+      const wasPe = !!sp.peColorMode;
+      sp.peColorMode = (String(sp.subject || '').trim() === '체육' && !sp.parentSubject && !isSpecPe);
+      if (wasPe !== sp.peColorMode) {
+        sp.color = sp.peColorMode ? '#000000' : pickUniqueColorClient_(idx, sp.subject);
+        renderSetupForm();
+      }
+    }
+
     function onChangeSpecialistClassLabel(idx, rawVal) {
       const label = String(rawVal || '').trim();
       const sp = APP_STATE.config.specialists[idx];
@@ -1267,7 +1288,8 @@
       const existingNames = new Set((APP_STATE.config.specialists || []).map(s => s.subject));
       const candidate = (APP_STATE.config.curriculum || []).map(c => c.subject).find(nm => !existingNames.has(nm) && nm !== '국어' && nm !== '수학') || '음악';
       const newIdx = (APP_STATE.config.specialists || []).length;
-      const uniqueColor = pickUniqueColorClient_(newIdx, candidate);
+      const isPe = candidate === '체육';
+      const uniqueColor = isPe ? '#000000' : pickUniqueColorClient_(newIdx, candidate);
       const newSp = {
         id: 'sp_' + Date.now(),
         subject: candidate,
@@ -1281,7 +1303,7 @@
         minDaily: 1,
         maxDaily: 5,
         noGap: false,
-        peColorMode: false
+        peColorMode: isPe
       };
       ensureSpecialistSlotGrid_(newSp);
       APP_STATE.config.specialists.push(newSp);
@@ -1399,7 +1421,7 @@
 
       setBusy(true, msgMap[action] || '작업 실행 중...');
       try {
-        const state = await runGas('sbRunAction', action, param || null);
+        const state = await runGas('sbRunAction', action, param || null, APP_STATE.selectedSheetName || '');
         applyServerState(state, action === 'applyPeGrid');
       } catch (err) {
         alert(err.message);
@@ -1553,8 +1575,13 @@
       }
 
       loadVersionInfo_();
-      setInterval(() => refreshCurrentGuide(false), POLL_INTERVAL_MS);
-      window.addEventListener('focus', () => refreshCurrentGuide(false, true));
+      setInterval(pollTick_, POLL_INTERVAL_MS);
+      ['mousemove', 'mousedown', 'keydown', 'wheel', 'touchstart'].forEach(ev =>
+        document.addEventListener(ev, markUserActivity_, { passive: true }));
+      window.addEventListener('focus', () => {
+        markUserActivity_();
+        refreshCurrentGuide(false, true);
+      });
     };
   </script>
 </body>
