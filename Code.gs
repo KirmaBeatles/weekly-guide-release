@@ -856,7 +856,7 @@ function ttCleanConfig_(config) {
   });
 
   var ccWords = { '창체': true };
-  String(config.changcheKeywords || '자율,동아리,진로,창체').split(',').forEach(function (w) {
+  String(String(config.changcheKeywords || '').trim() || def.changcheKeywords).split(',').forEach(function (w) {
     var k = ttNorm_(w); if (k) ccWords[k] = true;
   });
   var cleanedSpecialists = [];
@@ -877,12 +877,16 @@ function ttCleanConfig_(config) {
     seenClassLabel[cLabel] = true;
 
     var labelBase = cLabel.replace(/\([^)]*\)/g, '');
-    if (!currNames[labelBase] && !ccWords[labelBase]) {
-      throw new Error('전담과목 [' + sn + ']의 학급표 입력명 [' + cLabel + ']은 괄호를 뺀 이름(' + labelBase + ')이 교과 시수표에 없어 시수 판정에서 \'확인필요\'가 됩니다.\n' +
-        '예: 체육 시수에 합산하는 보건이면 학급표 입력명을 체육(보)처럼 교과 이름 뒤에 괄호를 붙여 적어 주세요.');
+    var parent = ttNorm_(sp.parentSubject);
+    var labelOk = parent
+      ? (labelBase === parent || (parent === '창체' && !!ccWords[labelBase]))
+      : (!!currNames[labelBase] || !!ccWords[labelBase]);
+    if (!labelOk) {
+      throw new Error('전담과목 [' + sn + ']의 학급표 입력명 [' + cLabel + ']은 괄호를 뺀 이름(' + labelBase + ')이 ' +
+        (parent ? '합산 교과(' + parent + ')와 달라' : '교과 시수표에 없어') + ' 시수 판정이 맞지 않습니다.\n' +
+        '예: 체육 시수에 합산하는 보건이면 학급표 입력명을 체육(보)처럼 합산 교과 이름 뒤에 괄호를 붙여 적어 주세요.');
     }
 
-    var parent = ttNorm_(sp.parentSubject);
     if (parent && !currNames[parent]) {
       throw new Error('전담과목 [' + sn + ']의 합산 교과 [' + parent + ']이(가) 위 교과 시수표에 없습니다.');
     }
@@ -1375,7 +1379,11 @@ function applyPeGridToActiveSheet(peGrid) {
   var allowedPeriods = rule.periods;
   var hexMatrix = peGridToHexMatrix_(peGrid);
 
+  var peMaps = ttBuildSpecialistMaps_(config);
+  var clsColorA1 = {};
   peBlocks.forEach(function (pb) {
+    var pbSpec = peMaps.bySpecHeader[pb.subj] || {};
+    var pbLabel = ttNorm_(pbSpec.classLabel) || ttNorm_(pbSpec.subject) || pb.subj;
     var rng = sh.getRange(pb.row + 1, pb.col + 1, 6, 5);
     var vals = rng.getDisplayValues();
     var bgs = [];
@@ -1397,13 +1405,11 @@ function applyPeGridToActiveSheet(peGrid) {
 
           var cList = ttParseClassNumList_(vals[p][d]);
           cList.forEach(function (cNum) {
-            if (layout.classesByNum[cNum]) {
-              var cb = layout.classesByNum[cNum];
-              var clsCell = sh.getRange(cb.row + 1 + p, cb.col + 1 + d);
-              var clsVal = ttNorm_(clsCell.getDisplayValue());
-              if (/^체육/.test(clsVal) && clsVal !== '체육(보)') {
-                clsCell.setFontColor(fc);
-              }
+            var cb = layout.classesByNum[cNum];
+            if (!cb) return;
+            var clsVal = ttNormalizeSubject_(ttGetLayoutVal_(layout, cb.row + 1 + p, cb.col + 1 + d));
+            if (clsVal && clsVal === pbLabel) {
+              (clsColorA1[fc] = clsColorA1[fc] || []).push(nwA1_(cb.row + 1 + p, cb.col + 1 + d));
             }
           });
         }
@@ -1413,6 +1419,7 @@ function applyPeGridToActiveSheet(peGrid) {
     }
     rng.setBackgrounds(bgs).setFontColors(fColors);
   });
+  Object.keys(clsColorA1).forEach(function (fc) { sh.getRangeList(clsColorA1[fc]).setFontColor(fc); });
 
   SpreadsheetApp.flush();
   ss.toast('현재 탭의 체육 강당(파랑)·운동장(빨강) 시간표 색상을 반영했습니다.', '체육 시간표 반영', 4);
@@ -1500,7 +1507,8 @@ function buildSpecialistJudgeFormula_(sm, allSpecMeta, currList, config) {
     return 'SUMPRODUCT((REGEXMATCH(TO_TEXT(' + gb.gridA1 + '),"' + cellPattern + '"))*(LEN(TO_TEXT(' + gb.gridA1 + '))-LEN(SUBSTITUTE(TO_TEXT(' + gb.gridA1 + '),"/",""))+1))';
   });
   var ovlParts = otherBlocks.map(function (ob) {
-    return 'SUMPRODUCT((REGEXMATCH(TO_TEXT(' + sm.gridA1 + '),"' + cellPattern + '"))*(REGEXMATCH("/"&TO_TEXT(' + ob.gridA1 + ')&"/","/("&SUBSTITUTE(TO_TEXT(' + sm.gridA1 + '),"/","|")&")/")))';
+
+    return 'SUMPRODUCT((REGEXMATCH(TO_TEXT(' + sm.gridA1 + '),"' + cellPattern + '"))*IFERROR(REGEXMATCH("/"&TO_TEXT(' + ob.gridA1 + ')&"/","/("&SUBSTITUTE(TO_TEXT(' + sm.gridA1 + '),"/","|")&")/"),FALSE))';
   });
   var ovlExpr = ovlParts.length ? ovlParts.join('+') : '0';
 
@@ -1660,13 +1668,13 @@ function ttHandleClassCellEdit_(sheet, layout, hit, r, c, newVal, oldVal, config
   if (oldSubj) {
     if (oldSubj !== subj && byClassLabel[oldSubj]) {
       var oldMeta = byClassLabel[oldSubj];
-      ttClearSpecEntryIfMatch_(sheet, layout, ttNorm_(oldMeta.subject), p, d, clsNum, oldMeta.color);
+      ttClearSpecEntryIfMatch_(sheet, layout, ttNorm_(oldMeta.subject), p, d, clsNum, ttSpecFontColorArg_(oldMeta));
     }
   } else {
     Object.keys(byClassLabel).forEach(function (cl) {
       if (cl !== subj) {
         var m = byClassLabel[cl];
-        ttClearSpecEntryIfMatch_(sheet, layout, ttNorm_(m.subject), p, d, clsNum, m.color);
+        ttClearSpecEntryIfMatch_(sheet, layout, ttNorm_(m.subject), p, d, clsNum, ttSpecFontColorArg_(m));
       }
     });
   }
@@ -3075,6 +3083,14 @@ function addNextWeekTab() {
     dst.getRange(hr + 1, 2, Math.max(1, ttLearningLastRow_(hr) - hr), 4).clearContent();
     designSisuBox_(dst);
 
+    var fxProps = PropertiesService.getDocumentProperties();
+    layout.specialists.forEach(function (sb) {
+      var jc = dst.getRange(sb.row + 7, sb.col);
+      if (String(jc.getFormula() || '').indexOf(APP_CFG.SHORTAGE_REASON) < 0) return;
+      var savedFx = fxProps.getProperty('TT_FX_' + src.getSheetId() + '_' + jc.getA1Notation());
+      if (savedFx) jc.setFormula(savedFx);
+    });
+
     var dstSisu = ttReadSisuInfo_(dst, hr);
     var dstRule = ttResolveDailyPeriods_(dst, hr, layout, dstSisu);
     ttApplyNoClassBackgrounds_(dst, layout, dstRule.periods, config);
@@ -3150,6 +3166,7 @@ function sbClearSpecialistTimetable() {
       .clearContent()
       .setFontColor(APP_CFG.COLORS.DEFAULT)
       .setFontSize(10);
+    ttRestoreSpecialistJudgment_(sh, sb);
   });
 
   var clearA1 = [];
@@ -3246,7 +3263,9 @@ function ttApplyNoClassBackgrounds_(sheet, layout, allowedPeriods, config, clear
     if (changed) writeBlock(cb, bgs);
   });
 
-  var maps = ttBuildSpecialistMaps_(config || loadAppConfig_());
+  var cfgBg = config || loadAppConfig_();
+  var maps = ttBuildSpecialistMaps_(cfgBg);
+  var peHex = null;
   layout.specialists.forEach(function (sb) {
     collectClear(sb, 'spec');
     var bgs = ttLayoutSlice_(sheet, layout, 'bgs', sb.row + 1, sb.col + 1, 6, 5);
@@ -3258,7 +3277,14 @@ function ttApplyNoClassBackgrounds_(sheet, layout, allowedPeriods, config, clear
         var cur = String(bgs[p][d] || '').toLowerCase();
         if (p >= allowedPeriods[d]) {
           if (cur !== grayKey) { bgs[p][d] = noClassBg; changed = true; }
-        } else if (!keepPeBg && cur !== '#ffffff') {
+        } else if (keepPeBg) {
+
+          if (cur === grayKey) {
+            if (!peHex) peHex = peGridToHexMatrix_(cfgBg.peGrid);
+            bgs[p][d] = peHex[p][d];
+            changed = true;
+          }
+        } else if (cur !== '#ffffff') {
           bgs[p][d] = '#ffffff';
           changed = true;
         }
@@ -3423,6 +3449,10 @@ function ttFindHitBlock_(blocks, r, c) {
   return null;
 }
 
+function ttSpecFontColorArg_(meta) {
+  return (meta && (meta.peColorMode || ttIsSpecialistPe_(meta))) ? null : (meta ? meta.color : null) || APP_CFG.COLORS.DEFAULT;
+}
+
 function ttClearSpecEntryIfMatch_(sheet, layout, subj, p, d, clsNum, fontColor) {
   (layout.specialistsBySubj[subj] || []).forEach(function (sb) {
     var sr = sb.row + 1 + p, sc = sb.col + 1 + d;
@@ -3431,8 +3461,13 @@ function ttClearSpecEntryIfMatch_(sheet, layout, subj, p, d, clsNum, fontColor) 
     if (idx >= 0) {
       curList.splice(idx, 1);
       var target = sheet.getRange(sr, sc);
-      var formatted = ttFormatSpecCell_(sheet, target, curList, layout.gradePrefix, fontColor);
-      ttSetLayoutCell_(layout, sr, sc, formatted, curList.length ? fontColor : APP_CFG.COLORS.DEFAULT);
+      var color = fontColor;
+      if (color == null) {
+        var kind = ttClassifyBgColor_(target.getBackground());
+        color = kind === 'blue' ? APP_CFG.COLORS.PE_BLUE : (kind === 'red' ? APP_CFG.COLORS.PE_RED : APP_CFG.COLORS.DEFAULT);
+      }
+      var formatted = ttFormatSpecCell_(sheet, target, curList, layout.gradePrefix, color);
+      ttSetLayoutCell_(layout, sr, sc, formatted, curList.length ? color : APP_CFG.COLORS.DEFAULT);
     }
   });
 }
@@ -3522,16 +3557,21 @@ function ttReadSisuInfo_(sheet, hr) {
 }
 
 function ttChangcheOffset_(grid, allowedPeriods, generalCounts, existingCnt, ccWordSet, ccLabelSet) {
-  var extra = 0;
+
+  var total = 0, byArea = { '자율': 0, '동아리': 0, '진로': 0 };
   for (var d = 0; d < 5; d++) {
     for (var p = 0; p < allowedPeriods[d]; p++) {
       var cur = grid[p][d];
       if (!cur) continue;
       var base = cur.replace(/\([^)]*\)/g, '');
-      if (base === '자율' || base === '동아리' || base === '진로') continue;
-      if (ccWordSet[base] || ccLabelSet[cur]) extra++;
+      if (byArea.hasOwnProperty(base)) { byArea[base]++; total++; }
+      else if (ccWordSet[base] || ccLabelSet[cur]) total++;
     }
   }
+
+  var matched = 0;
+  ['자율', '동아리', '진로'].forEach(function (a) { matched += Math.min(byArea[a], generalCounts[a] || 0); });
+  var extra = total - matched;
   var out = {};
   ['자율', '진로', '동아리'].forEach(function (sub) {
     var left = Math.max(0, (generalCounts[sub] || 0) - (existingCnt[sub] || 0));
@@ -4453,8 +4493,11 @@ function hwpxFillMainTable_(tbl, data, head, slack) {
   if (hIdx < 0 || gIdx < 0) throw new Error('양식의 학습 내용 표 모양이 예상과 다릅니다.');
 
   var dt = data.date;
-  var dateCell = hxKids_(rows[0], 'hp:tc')[0];
-  hwpxSetCellText_(dateCell, dt.m1 + '월 ' + dt.d1 + '일 - ' + dt.m2 + '월 ' + dt.d2 + '일(' + dt.week + '주)');
+
+  if (hIdx > 0) {
+    var dateCell = hxKids_(rows[0], 'hp:tc')[0];
+    hwpxSetCellText_(dateCell, dt.m1 + '월 ' + dt.d1 + '일 - ' + dt.m2 + '월 ' + dt.d2 + '일(' + dt.week + '주)');
+  }
 
   var region = rows.slice(hIdx + 1, gIdx);
   var labelCol = +Object.keys(fieldByCol).filter(function (c) { return fieldByCol[c] === 'label'; })[0];
@@ -5114,7 +5157,7 @@ function resetCompleteSystemConfig() {
   Logger.log('모든 설정과 양식 캐시가 초기화되었습니다. 사이드바를 다시 열거나 새로고침해 주세요.');
 }
 
-var APP_VERSION = '2026-12-06.4';
+var APP_VERSION = '2026-12-06.5';
 
 var UPDATE_CFG = {
   REPO: 'KirmaBeatles/weekly-guide-release',
@@ -5902,7 +5945,7 @@ var BTN_IMG = {
   ].join('')
 };
 
-var G12_HWPX_VER = '2026-12-06.g12-10';
+var G12_HWPX_VER = '2026-12-06.g12-11';
 
 function hwpxValidateTemplateGrade12_(files) {
   var sec = hwpxFileText_(files, 'Contents/section0.xml');
@@ -6087,6 +6130,7 @@ function hwpxReadWeekGrade12_(sheet, config) {
 
   var sixthPeriod = {};
   var b35Raw = String(cell(ttGetB35Row_(hr), 2)).trim();
+  if (/^\d{1,4}$/.test(b35Raw)) b35Raw = ('00000' + b35Raw).slice(-5);
   var b35Digits = /^\d{5}$/.test(b35Raw) ? b35Raw.split('').map(Number) : null;
   var sixExWords = String((config && config.excludeKeywords) || '방학,휴업,휴일').split(',').map(hwpxNorm_).filter(Boolean);
   var sixExRe = new RegExp('^(' + (sixExWords.length ? sixExWords.map(ttRegexEscape_).join('|') : '휴일') + ')$');
@@ -6812,4 +6856,4 @@ function hwpxFillPage3Grade12_(extTables, data, head, config) {
   });
 }
 
-var G12_BUNDLED_VER = '2026-12-06.g12-10';
+var G12_BUNDLED_VER = '2026-12-06.g12-11';
