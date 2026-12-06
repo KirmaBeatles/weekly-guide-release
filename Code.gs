@@ -1272,7 +1272,7 @@ function installWeeklyGuideSystem(config, overwrite) {
     sh.setConditionalFormatRules(cfRules);
 
     var autoB35 = buildDefaultB35FromTotal_(totalActualHours);
-    sh.getRange(35, 2).setNumberFormat('@').setValue(autoB35);
+    sh.getRange(ttGetB35Row_(2), 2).setNumberFormat('@').setValue(autoB35);
     designSisuBox_(sh);
 
     var layout = ttScanLayout_(sh, 2, config);
@@ -1421,10 +1421,12 @@ function buildDefaultB35FromTotal_(total) {
 }
 
 function buildClassJudgeFormula_(dataA1, subHdrA1, actValA1, config) {
+
+  var forFormula = function (w) { return ttRegexEscape_(w).replace(/"/g, '""'); };
   var ccWords = String(config.changcheKeywords || '자율,동아리,진로,창체')
-    .split(',').map(function (s) { return ttNorm_(s); }).filter(Boolean);
+    .split(',').map(function (s) { return ttNorm_(s); }).filter(Boolean).map(forFormula);
   var exWords = String(config.excludeKeywords || '방학,휴업,휴일')
-    .split(',').map(function (s) { return ttNorm_(s); }).filter(Boolean);
+    .split(',').map(function (s) { return ttNorm_(s); }).filter(Boolean).map(forFormula);
 
   var ccRe = '^(' + (ccWords.length ? ccWords.join('|') : '창체') + ')$';
   var exRe = '^(' + (exWords.length ? exWords.join('|') : '휴일') + ')$';
@@ -1539,10 +1541,6 @@ function onEdit(e) {
   var sheet = e.range.getSheet();
   if (!sheet || sheet.getName().charAt(0) === '_') return;
 
-  var hr = ttHeaderRow_(sheet);
-  if (hr < 0) return;
-
-  var config = loadAppConfig_();
   var r1 = e.range.getRow();
   var c1 = e.range.getColumn();
   var numR = e.range.getNumRows();
@@ -1550,9 +1548,18 @@ function onEdit(e) {
   var r2 = r1 + numR - 1;
   var c2 = c1 + numC - 1;
 
+  if (c2 < 6 && !(c1 <= 2 && c2 >= 2)) return;
+
+  var hr = ttHeaderRow_(sheet);
+  if (hr < 0) return;
+
   var b35Row = ttGetB35Row_(hr);
-  var touchesB35 = (c1 <= 2 && c2 >= 2 && ((r1 <= b35Row && r2 >= b35Row) || (r1 <= 35 && r2 >= 35)));
+  var touchesB35 = (c1 <= 2 && c2 >= 2 && r1 <= b35Row && r2 >= b35Row);
   var touchesSisu = (r1 <= hr + 8 && r2 >= hr && c2 >= 6 && c1 <= 30);
+  var touchesGrid = !(r2 <= hr || r1 > hr + 80 || c2 < 7 || c1 > 40);
+  if (!touchesB35 && !touchesSisu && !touchesGrid) return;
+
+  var config = loadAppConfig_();
 
   if (touchesB35 || touchesSisu) {
     var sisuInfo = ttReadSisuInfo_(sheet, hr);
@@ -1574,7 +1581,7 @@ function onEdit(e) {
     }
   }
 
-  if (r2 <= hr || r1 > hr + 80 || c2 < 7 || c1 > 40) return;
+  if (!touchesGrid) return;
   if (numR * numC > 600) return;
 
   var layout = ttScanLayout_(sheet, hr, config);
@@ -3419,6 +3426,10 @@ function ttNorm_(s) {
   return String(s == null ? '' : s).replace(/\s+/g, '');
 }
 
+function ttRegexEscape_(s) {
+  return String(s == null ? '' : s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function ttClassifyBgColor_(hex) {
   var m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(String(hex || ''));
   if (!m) return '';
@@ -3478,11 +3489,12 @@ function ttReadChangcheBreakdown_(sheet, hr) {
 }
 
 function ttGetB35Row_(hr) {
-  return 35;
+  return 35 + ((hr > 0 ? hr : 2) - 2);
 }
 
 function designSisuBox_(sh) {
-  var row = 35;
+  var hr = ttHeaderRow_(sh);
+  var row = ttGetB35Row_(hr);
   if (row > sh.getMaxRows()) return false;
   var aCell = sh.getRange(row, 1), bCell = sh.getRange(row, 2), cCell = sh.getRange(row, 3);
   var cur = String(bCell.getDisplayValue() || '').trim();
@@ -3507,13 +3519,12 @@ function designSisuBox_(sh) {
   keep.push(SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo('불일치').setBackground('#fce8e6').setRanges([cCell]).build());
   sh.setConditionalFormatRules(keep);
 
-  var hr = ttHeaderRow_(sh);
   if (hr > 0) ttEvaluateB35AndMarkC35_(sh, hr, null);
   return true;
 }
 
 function ttEvaluateB35AndMarkC35_(sheet, hr, preloadedSisuInfo) {
-  var bRow = 35;
+  var bRow = ttGetB35Row_(hr);
   var bCell = sheet.getRange(bRow, 2), cCell = sheet.getRange(bRow, 3);
   var raw = String(bCell.getDisplayValue() || '').trim();
   if (/^\d{1,4}$/.test(raw) && typeof bCell.getValue() === 'number') {
@@ -3540,7 +3551,7 @@ function ttResolveDailyPeriods_(sheet, hr, layout, sisuInfo) {
   return {
     periods: periods,
     hasB35: b35Res.hasB35,
-    b35Row: 35,
+    b35Row: b35Res.b35Row,
     b35Sum: b35Res.b35Sum || 0,
     sisuTotal: b35Res.sisuTotal || 0,
     isMatch: b35Res.hasB35 ? b35Res.isMatch : true
@@ -4040,6 +4051,25 @@ function hwpxValidateTemplate_(files, config) {
   var t = hwpxFindTables_(doc);
   if (!t.main) throw new Error('양식에서 학습 내용 표(과목/학습 내용/쪽수/차시/비고)를 찾지 못했습니다.');
   if (!t.page2) throw new Error('양식에서 학급별 시간표 표(예: 5-1 시간표 …)를 찾지 못했습니다.');
+
+  var rows = hxKids_(t.main, 'hp:tr'), hIdx = -1, gIdx = -1;
+  for (var i = 0; i < rows.length && hIdx < 0; i++) {
+    var names = hxKids_(rows[i], 'hp:tc').map(function (tc) { return hwpxNorm_(hwpxCellText_(tc)); });
+    if (names.indexOf('과목') >= 0 && names.indexOf('학습내용') >= 0) hIdx = i;
+  }
+  for (var j = hIdx + 1; hIdx >= 0 && j < rows.length; j++) {
+    var first = hxKids_(rows[j], 'hp:tc')[0];
+    if (first && hwpxIsNoticeLabel_(hwpxCellText_(first))) { gIdx = j; break; }
+  }
+  if (hIdx < 0) throw new Error('양식의 학습 내용 표에서 "과목"·"학습 내용" 제목 줄을 찾지 못했습니다.');
+  if (gIdx < 0) {
+    throw new Error('양식의 학습 내용 표 아래쪽에서 "가정통신" 줄을 찾지 못했습니다.\n' +
+      '학습 내용 칸 바로 아래 줄의 첫 칸에 "가정통신"(또는 가정통신문·알림사항·안내사항·전달사항)이라고 적혀 있어야 합니다.');
+  }
+}
+
+function hwpxIsNoticeLabel_(text) {
+  return /^(가정통신|알림사항|안내사항|전달사항)/.test(hwpxNorm_(text));
 }
 
 function hwpxFileText_(files, name) {
@@ -4303,7 +4333,7 @@ function hwpxFillMainTable_(tbl, data, head, slack) {
   var gIdx = -1;
   for (var j = hIdx + 1; j < rows.length; j++) {
     var first = hxKids_(rows[j], 'hp:tc')[0];
-    if (first && hwpxNorm_(hwpxCellText_(first)) === '가정통신') { gIdx = j; break; }
+    if (first && hwpxIsNoticeLabel_(hwpxCellText_(first))) { gIdx = j; break; }
   }
   if (hIdx < 0 || gIdx < 0) throw new Error('양식의 학습 내용 표 모양이 예상과 다릅니다.');
 
@@ -4968,7 +4998,7 @@ function resetCompleteSystemConfig() {
   Logger.log('모든 설정과 양식 캐시가 초기화되었습니다. 사이드바를 다시 열거나 새로고침해 주세요.');
 }
 
-var APP_VERSION = '2026-12-06.1';
+var APP_VERSION = '2026-12-06.2';
 
 var UPDATE_CFG = {
   REPO: 'KirmaBeatles/weekly-guide-release',
@@ -5756,7 +5786,7 @@ var BTN_IMG = {
   ].join('')
 };
 
-var G12_HWPX_VER = '2026-11-17.g12-7';
+var G12_HWPX_VER = '2026-12-06.g12-8';
 
 function hwpxValidateTemplateGrade12_(files) {
   var sec = hwpxFileText_(files, 'Contents/section0.xml');
@@ -5827,6 +5857,12 @@ function hwpxGetOrBuildGrade12Zip_(ss, sheet, tpl, config) {
       var who = (list.length === classCount && classCount > 1) ? '모든 반' : (list.join('·') + '반');
       allNotes.push('⚠ ' + who + ': ' + w + '\n   학습내용 줄 수와 시간표(시수)를 맞춘 뒤 다시 만들어 주세요.');
     });
+    var sixKeys = Object.keys(data.sixthPeriod || {}).sort(function (a, b) { return Number(a) - Number(b); });
+    if (sixKeys.length) {
+      allNotes.push('⚠ 6교시 수업이 빠졌습니다: ' + sixKeys.map(function (k) {
+        return gradeNum + '-' + k + '(' + data.sixthPeriod[k].join('·') + ')';
+      }).join(', ') + '\n   1~2학년 양식은 5교시까지라 hwpx에 넣지 못했습니다. 한글에서 직접 적어 주세요.');
+    }
     if (missingClasses.length) {
       allNotes.push('⚠ ' + missingClasses.join(', ') + ' 시간표를 시트에서 찾지 못해 빈칸으로 두었습니다.');
     }
@@ -5932,7 +5968,15 @@ function hwpxReadWeekGrade12_(sheet, config) {
   var layout = ttScanLayout_(sheet, hr, config);
   var classes = {};
   var classColors = {};
+  var sixthPeriod = {};
+  var dayNames = ['월', '화', '수', '목', '금'];
   layout.classes.forEach(function (cb) {
+    if (cb.row + 6 <= sheet.getMaxRows()) {
+      var six = sheet.getRange(cb.row + 6, cb.col + 1, 1, 5).getDisplayValues()[0];
+      var days = [];
+      for (var sd = 0; sd < 5; sd++) if (String(six[sd] || '').trim()) days.push(dayNames[sd]);
+      if (days.length) sixthPeriod[cb.cls] = days;
+    }
     var rng = sheet.getRange(cb.row + 1, cb.col + 1, 5, 5);
     var vals = rng.getDisplayValues();
     var fCols = hwpxFontHexGrid_(rng);
@@ -5992,6 +6036,7 @@ function hwpxReadWeekGrade12_(sheet, config) {
     sisu: sisu,
     classes: classes,
     classColors: classColors,
+    sixthPeriod: sixthPeriod,
     specialists: specialists,
     specColors: specColors
   };
@@ -6035,7 +6080,7 @@ function hwpxMatchClassSlotsGrade12_(clsGrid, lessons, config) {
   var norm = function (s) { return hwpxNorm_(s); };
   var exWords = String((config && config.excludeKeywords) || '방학,휴업,휴일')
     .split(',').map(norm).filter(Boolean);
-  var exRe = new RegExp('^(' + (exWords.length ? exWords.join('|') : '휴일') + ')$');
+  var exRe = new RegExp('^(' + (exWords.length ? exWords.map(ttRegexEscape_).join('|') : '휴일') + ')$');
 
   var ccSet = { '창체': 1, '자율': 1, '동아리': 1, '진로': 1 };
   String((config && config.changcheKeywords) || '').split(',').map(norm).filter(Boolean)
@@ -6272,14 +6317,14 @@ function hwpxLocatePage1RowsGrade12_(rows) {
   var per = (p2 > p1) ? (p2 - p1) : 3;
   if (per > 3) per = 3;
   var after = p1 + 5 * per;
-  var find = function (word, from, to, fallback) {
+  var find = function (words, from, to, fallback) {
     for (var k = from; k <= to && k < txt.length; k++) {
-      if (txt[k].indexOf(word) >= 0) return k;
+      for (var w = 0; w < words.length; w++) if (txt[k].indexOf(words[w]) >= 0) return k;
     }
     return fallback;
   };
-  var prep = find('준비물', after, after + 2, after);
-  var home = find('가정통신', after, after + 4, after + 1);
+  var prep = find(['준비물'], after, after + 2, after);
+  var home = find(['가정통신', '알림사항', '안내사항', '전달사항'], after, after + 4, after + 1);
   return { dayRow: p1 - 1, p1: p1, per: per, prep: prep, home: home, sisuFrom: Math.max(prep, home) + 1 };
 }
 
@@ -6634,4 +6679,4 @@ function hwpxFillPage3Grade12_(extTables, data, head, config) {
   });
 }
 
-var G12_BUNDLED_VER = '2026-11-17.g12-7';
+var G12_BUNDLED_VER = '2026-12-06.g12-8';
