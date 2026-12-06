@@ -789,7 +789,7 @@ function sbBuildGuideData_(sh, config) {
     currentPeGrid: currentPeGrid,
     lunchAfterPeriod: Number(config.lunchAfterPeriod) || (Number(config.grade) <= 3 ? 3 : 4),
     classes: classNums,
-    b35: b35Info.hasB35 ? b35Info.digits.join('') : '미입력',
+    b35: b35Info.hasB35 ? b35Info.digits.join('') : (b35Info.raw || '미입력'),
     b35Row: b35Info.b35Row || 35,
     b35Status: !b35Info.hasB35 ? (b35Info.invalid ? '확인필요' : '미입력') : (b35Info.isMatch ? '일치' : '불일치'),
     b35Sum: b35Info.b35Sum || 0,
@@ -809,11 +809,21 @@ function ttWaitLock_(lock) {
 }
 
 function ttYearForMonth_(config, month) {
-  var parts = String((config && config.firstDate) || '').split('-');
-  var y = Number(parts[0]);
-  var firstMonth = Number(parts[1]);
-  if (!y) return new Date().getFullYear();
-  return (firstMonth && Number(month) < firstMonth) ? y + 1 : y;
+  var mon = ttFirstWeekMonday_(config);
+  if (!mon) return new Date().getFullYear();
+
+  var y = mon.getFullYear();
+  var firstMonth = mon.getMonth() + 1;
+  return Number(month) < firstMonth ? y + 1 : y;
+}
+
+function ttFirstWeekMonday_(config) {
+  var m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(String((config && config.firstDate) || ''));
+  if (!m) return null;
+  var base = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0);
+  var dow = base.getDay();
+  var offsetToMon = (dow === 0) ? 1 : (dow === 6 ? 2 : -(dow - 1));
+  return new Date(base.getFullYear(), base.getMonth(), base.getDate() + offsetToMon, 12, 0, 0);
 }
 
 function ttCleanConfig_(config, opts) {
@@ -945,6 +955,7 @@ function ttCleanConfig_(config, opts) {
       weeklyHours: wHours,
       color: color,
       hwpxCheck: sp.hwpxCheck !== false,
+      homeroomNeis: !!sp.homeroomNeis && !peMode,
       allowedDays: derivedDays,
       slotGrid: slotGrid,
       periodRule: sp.periodRule || 'all',
@@ -1060,11 +1071,7 @@ function installWeeklyGuideSystem(config, overwrite) {
     var cleanedSpecialists = config.specialists;
     var totalActualHours = cleaned.totalActualHours;
 
-    var parts = String(config.firstDate).split('-');
-    var baseDate = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]), 12, 0, 0);
-    var dow = baseDate.getDay();
-    var offsetToMon = (dow === 0) ? 1 : (dow === 6 ? 2 : -(dow - 1));
-    var mon = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + offsetToMon, 12, 0, 0);
+    var mon = ttFirstWeekMonday_(config);
     var days = [];
     for (var i = 0; i < 5; i++) {
       days.push(new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i, 12, 0, 0));
@@ -5324,7 +5331,7 @@ function resetCompleteSystemConfig() {
   Logger.log('모든 설정과 양식 캐시가 초기화되었습니다. 사이드바를 다시 열거나 새로고침해 주세요.');
 }
 
-var APP_VERSION = '2026-12-06.10';
+var APP_VERSION = '2026-12-06.11';
 
 var UPDATE_CFG = {
   REPO: 'KirmaBeatles/weekly-guide-release',
@@ -7056,7 +7063,7 @@ var NEIS_CFG = {
   API: 1,
   URL_PROP: 'NEIS_WEBAPP_URL',
   PERIODS: 6,
-  VER: '2026-12-06.n1'
+  VER: '2026-12-06.n2'
 };
 
 function doGet(e) {
@@ -7234,7 +7241,7 @@ function neisTimetable_(p) {
     var count = Number(cfg.classCount) || layout.classes.length;
     for (var c = 1; c <= count; c++) {
       var one = neisReadClassBlock_(layout, String(c), ctx);
-      if (one) out.classes[String(c)] = { grid: one.grid, info: one.info };
+      if (one) out.classes[String(c)] = { grid: one.grid, info: one.info, judge: one.judge };
       else out.missing.push(String(c));
       if (one && !headSource) headSource = one;
     }
@@ -7247,6 +7254,7 @@ function neisTimetable_(p) {
     out.cls = cls;
     out.grid = blk.grid;
     out.info = blk.info;
+    out.judge = blk.judge;
     headSource = blk;
   }
 
@@ -7269,12 +7277,10 @@ function neisTimetable_(p) {
 
 function neisPickWeekTab_(same, wk, cfg) {
   if (!same || !same.length) return null;
-  var m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(String((cfg && cfg.firstDate) || ''));
-  if (!m) return same[same.length - 1];
+  var firstMon = ttFirstWeekMonday_(cfg);
+  if (!firstMon) return same[same.length - 1];
   var start = Number(cfg.startWeek) || 1;
-  var first = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0);
-  var back = (first.getDay() + 6) % 7;
-  var expMon = new Date(first.getFullYear(), first.getMonth(), first.getDate() - back + 7 * (wk - start), 12, 0, 0);
+  var expMon = new Date(firstMon.getFullYear(), firstMon.getMonth(), firstMon.getDate() + 7 * (wk - start), 12, 0, 0);
   var dist = function (w) {
     var q = String(w.mon).split('-');
     return Math.abs(new Date(Number(q[0]), Number(q[1]) - 1, Number(q[2]), 12, 0, 0) - expMon);
@@ -7378,13 +7384,15 @@ function neisReadClassBlock_(layout, cls, ctx) {
     var gRow = [], iRow = [];
     for (var d = 0; d < 5; d++) {
       var text = tidy(ttGetLayoutVal_(layout, cb.row + 1 + p, cb.col + 1 + d));
-      gRow.push(text);
+      gRow.push(ttStripCoverTag_(text));
       iRow.push(neisResolveCell_(text, ctx));
     }
     grid.push(gRow);
     info.push(iRow);
   }
-  return { heads: heads, grid: grid, info: info };
+  var jText = tidy(ttGetLayoutVal_(layout, cb.row + 7, cb.col));
+  var judge = { ok: jText === '일치', text: jText, reason: tidy(ttGetLayoutVal_(layout, cb.row + 7, cb.col + 1)) };
+  return { heads: heads, grid: grid, info: info, judge: judge };
 }
 
 function neisBuildResolveCtx_(config) {
@@ -7417,13 +7425,24 @@ function neisFindSpecialist_(norm, ctx) {
   for (var i = 0; i < ctx.labels.length; i++) {
     var lm = /^([^(]+)\(([^)]+)\)$/.exec(ctx.labels[i]);
     if (!lm || lm[1] !== m[1]) continue;
-    if (lm[2].indexOf(m[2]) === 0 || m[2].indexOf(lm[2]) === 0) return ctx.byLabel[ctx.labels[i]];
+    var sp = ctx.byLabel[ctx.labels[i]];
+    if (m[2] === ttNorm_(sp.subject)) return sp;
   }
   return null;
 }
 
 function neisResolveCell_(raw, ctx) {
-  var norm = ttNorm_(raw);
+  var whole = ttNorm_(raw);
+  if (!whole) return { kind: 'empty' };
+
+  var norm = ttNormalizeSubject_(whole);
+  var coverM = whole !== norm ? /\((\d{1,2})반?\)$/.exec(whole) : null;
+  var res = neisResolveCellBase_(norm, ctx);
+  if (coverM && res.kind !== 'empty' && res.kind !== 'skip') res.cover = coverM[1];
+  return res;
+}
+
+function neisResolveCellBase_(norm, ctx) {
   if (!norm) return { kind: 'empty' };
 
   var sp = neisFindSpecialist_(norm, ctx);
@@ -7495,4 +7514,4 @@ function neisClearLink() {
 }
 
 var G12_BUNDLED_VER = '2026-12-06.g12-14';
-var NEIS_BUNDLED_VER = '2026-12-06.n1';
+var NEIS_BUNDLED_VER = '2026-12-06.n2';

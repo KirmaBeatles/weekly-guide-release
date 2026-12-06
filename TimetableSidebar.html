@@ -645,6 +645,30 @@
         <div class="hint">※ <b>[설정만 저장]</b>은 글자색·배정 조건·점심시간·체육 기본 장소·학교 이름만 바꿀 때 씁니다. 학년·학급 수·과목·전담 구성·판정 낱말을 바꾸려면 탭 설치가 필요합니다.</div>
       </div>
     </div>
+
+    <div class="card" id="neisCard">
+      <div class="sec-title"><span>6. 나이스 시간표 자동입력 연동 (선택)</span></div>
+      <div class="hint" style="margin-top:0;">
+        나이스 입력기(Tampermonkey)를 쓰는 학년만 하면 됩니다.<br>
+        ① [확장 프로그램] → [Apps Script] → 오른쪽 위 [배포] → [새 배포] → 유형 <b>웹 앱</b>,
+        실행 사용자 <b>나</b>, 액세스 권한 <b>모든 사용자</b> → [배포]<br>
+        ② 나온 <b>웹 앱 URL</b>(…/exec)을 아래에 붙여 넣고 [저장] → 학년 선생님들께 전해 주세요.
+      </div>
+      <div class="field full" style="margin-top:8px;">
+        <label>웹앱 주소</label>
+        <input type="text" id="neisUrl" placeholder="https://script.google.com/macros/s/…/exec">
+      </div>
+      <div style="display:flex;gap:6px;margin-top:6px;">
+        <button class="btn btn-save-only" style="flex:1;" onclick="handleNeisSave()">저장</button>
+        <button class="btn btn-save-only" style="flex:1;" onclick="handleNeisCopy()">주소 복사</button>
+        <button class="btn btn-danger-outline" style="flex:1;" onclick="handleNeisClear()">지우기</button>
+      </div>
+      <div class="hint" id="neisInfo"></div>
+      <div class="hint">
+        ※ 주소를 아는 사람은 이 시트의 학년 시간표와 학교 이름을 볼 수 있습니다. <b>같은 학년 선생님끼리만</b> 공유해 주세요.<br>
+        ※ 프로그램을 업데이트한 뒤에는 [배포] → [배포 관리] → 연필 → 버전 <b>"새 버전"</b> → [배포]를 해야 입력기가 새 코드를 씁니다. (주소는 그대로)
+      </div>
+    </div>
   </div>
   <div class="update-box">
     <div class="row">
@@ -902,6 +926,66 @@
       document.getElementById('viewOps').classList.toggle('active', tab === 'ops');
       document.getElementById('viewSetup').classList.toggle('active', tab === 'setup');
       if (tab === 'setup' && APP_STATE.config) renderSetupForm();
+      if (tab === 'setup') loadNeisLinkCard_();
+    }
+
+    function renderNeisLinkCard_(info) {
+      const box = document.getElementById('neisInfo');
+      const input = document.getElementById('neisUrl');
+      if (!box || !input) return;
+      if (!info) {
+        box.textContent = '이 시트에는 나이스 연동 코드가 없습니다.';
+        return;
+      }
+      if (document.activeElement !== input) input.value = info.url || '';
+      box.innerHTML = info.url
+        ? '저장된 주소가 있습니다. 파일 표시: <b>' + escapeHtml_(info.fileKey) + '</b> (입력기의 연결 확인 화면과 같은지 보세요)'
+        : '저장된 주소가 없습니다.';
+    }
+
+    async function loadNeisLinkCard_() {
+      try {
+        renderNeisLinkCard_(await runGas('neisGetLinkInfo'));
+      } catch (e) {
+        renderNeisLinkCard_(null);
+      }
+    }
+
+    async function handleNeisSave() {
+      const url = document.getElementById('neisUrl').value;
+      try {
+        renderNeisLinkCard_(await runGas('neisSaveLink', url));
+        alert('웹앱 주소를 저장했습니다.');
+      } catch (e) {
+        alert(e.message);
+      }
+    }
+
+    async function handleNeisClear() {
+      if (!confirm('저장된 웹앱 주소를 지울까요? (웹앱 배포 자체는 그대로입니다)')) return;
+      try {
+        const info = await runGas('neisClearLink');
+        document.getElementById('neisUrl').value = '';
+        renderNeisLinkCard_(info);
+      } catch (e) {
+        alert(e.message);
+      }
+    }
+
+    async function handleNeisCopy() {
+      const url = document.getElementById('neisUrl').value.trim();
+      if (!url) { alert('먼저 웹앱 주소를 저장해 주세요.'); return; }
+      try {
+        await navigator.clipboard.writeText(url);
+        alert('주소를 복사했습니다.');
+      } catch (e) {
+        const ta = document.createElement('textarea');
+        ta.value = url; document.body.appendChild(ta); ta.select();
+        let done = false;
+        try { done = document.execCommand('copy'); } catch (e2) {}
+        ta.remove();
+        alert(done ? '주소를 복사했습니다.' : '복사하지 못했습니다. 주소 칸을 직접 선택해 복사해 주세요.');
+      }
     }
 
     function renderWeekSelector() {
@@ -1097,6 +1181,12 @@
                      onchange="APP_STATE.config.specialists[${idx}].noGap = this.checked">
               공강 없이 연속으로 배치
             </label>
+            ${sp.peColorMode ? '' : `
+            <label class="check-line" title="외부강사 수업처럼 전담교사가 따로 없어 나이스에 담임 선생님 이름으로 넣는 경우">
+              <input type="checkbox" ${sp.homeroomNeis ? 'checked' : ''}
+                     onchange="APP_STATE.config.specialists[${idx}].homeroomNeis = this.checked">
+              나이스에는 담임 선생님 이름으로 입력 (외부강사 등)
+            </label>`}
             <div class="hint" style="margin-top:4px;">칸 클릭 시 <b>1반 → 2반(동시배정) → -(불가)</b> 순환</div>
             <div id="spSlotGridMount_${idx}">${renderSpecialistSlotGridHtml_(sp, idx)}</div>
           </div>
