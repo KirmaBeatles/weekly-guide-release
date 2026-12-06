@@ -667,6 +667,7 @@
         <button class="btn btn-danger-outline" onclick="handleNeisClear()">지우기</button>
       </div>
       <div class="hint" id="neisInfo"></div>
+      <div class="hint" id="neisDeploy"></div>
       <div class="hint">
         ※ 주소를 아는 사람은 이 시트의 학년 시간표와 학교 이름을 볼 수 있습니다. <b>같은 학년 선생님끼리만</b> 공유해 주세요.<br>
         ※ 프로그램을 업데이트한 뒤에는 [배포] → [배포 관리] → 연필 → 버전 <b>"새 버전"</b> → [배포]를 해야 입력기가 새 코드를 씁니다. (주소는 그대로)
@@ -947,10 +948,28 @@
     }
 
     async function loadNeisLinkCard_() {
+      let info = null;
       try {
-        renderNeisLinkCard_(await runGas('neisGetLinkInfo'));
+        info = await runGas('neisGetLinkInfo');
+      } catch (e) {   }
+      renderNeisLinkCard_(info);
+      checkNeisDeploy_(info);
+    }
+
+    async function checkNeisDeploy_(info) {
+      const box = document.getElementById('neisDeploy');
+      if (!box) return;
+      box.textContent = '';
+      box.style.color = '';
+      if (!info || !info.url) return;
+      box.textContent = '웹앱 연결 확인 중…';
+      try {
+        const r = await runGas('neisCheckDeployed');
+        box.textContent = r.message || '';
+        box.style.color = (r.reachable && r.sameFile && r.upToDate) ? 'var(--green)' : 'var(--red)';
       } catch (e) {
-        renderNeisLinkCard_(null);
+        box.textContent = '웹앱 연결을 확인하지 못했습니다.';
+        box.style.color = 'var(--red)';
       }
     }
 
@@ -964,6 +983,7 @@
         renderNeisLinkCard_(info);
         setBusy(false);
         alert('웹앱 주소를 저장했습니다.');
+        checkNeisDeploy_(info);
       } catch (e) {
         setBusy(false);
         alert(e.message);
@@ -978,6 +998,7 @@
         const info = await runGas('neisClearLink');
         document.getElementById('neisUrl').value = '';
         renderNeisLinkCard_(info);
+        checkNeisDeploy_(info);
       } catch (e) {
         alert(e.message);
       } finally {
@@ -1322,26 +1343,29 @@
       return '#1565c0';
     }
 
+    function autoSpecFields_(name) {
+      name = String(name || '').trim();
+      if (name === '보건') return { classLabel: '체육(보)', parentSubject: '체육' };
+      if (/^(자율|동아리)\(/.test(name)) return { classLabel: name, parentSubject: '창체' };
+      if (/^체육\(전/.test(name)) return { classLabel: name, parentSubject: '체육' };
+      return { classLabel: name, parentSubject: '' };
+    }
+
     function onChangeSpecialistName(idx, rawVal) {
       const name = String(rawVal || '').trim();
       const sp = APP_STATE.config.specialists[idx];
       const prevName = sp.subject;
       sp.subject = name;
-      if (!sp.classLabel || sp.classLabel === prevName) {
-        sp.classLabel = name;
+
+      const prevAuto = autoSpecFields_(prevName), nextAuto = autoSpecFields_(name);
+      const curLabel = String(sp.classLabel || '').trim(), curParent = String(sp.parentSubject || '').trim();
+      if (!curLabel || curLabel === String(prevName || '').trim() || curLabel === prevAuto.classLabel) {
+        sp.classLabel = nextAuto.classLabel;
       }
-      if (/^자율\(/.test(name)) {
-        sp.parentSubject = '창체';
-      } else if (/^동아리\(/.test(name)) {
-        sp.parentSubject = '창체';
-      } else if (name === '보건') {
-        sp.classLabel = '체육(보)';
-        sp.parentSubject = '체육';
-      } else if (/^체육\(전/.test(name)) {
-        if (!sp.parentSubject) sp.parentSubject = '체육';
-      } else if (name === '미술') {
-        sp.periodRule = 'consecutive2';
+      if (!curParent || curParent === prevAuto.parentSubject) {
+        sp.parentSubject = nextAuto.parentSubject;
       }
+      if (name === '미술') sp.periodRule = 'consecutive2';
       const isSpecPe = /^체육\(전/.test(name) || /^체육\(전/.test(sp.classLabel || '');
       sp.peColorMode = (name === '체육' && !sp.parentSubject && !isSpecPe);
       sp.color = sp.peColorMode ? '#000000' : pickUniqueColorClient_(idx, name);

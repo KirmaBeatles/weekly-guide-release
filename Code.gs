@@ -427,9 +427,11 @@ function mnManualSections_() {
           '• 외부강사 수업처럼 전담 선생님이 따로 없는 전담은 이 칸을 체크하면 나이스에 담임 선생님 이름으로 들어갑니다.\n' +
           '• 체크를 바꾼 뒤에는 [설정만 저장]을 눌러 주세요.'],
         ['업데이트 뒤', '[배포] → [배포 관리]',
-          '• 웹앱은 배포할 때의 코드로 고정됩니다. 프로그램을 업데이트한 뒤에는 [배포 관리] → 연필 → 버전 "새 버전" → [배포]를 해 주세요. (주소는 그대로)'],
+          '• 웹앱은 배포할 때의 코드로 고정됩니다. 프로그램을 업데이트한 뒤에는 [배포 관리] → 연필 → 버전 "새 버전" → [배포]를 해 주세요. (주소는 그대로)\n' +
+          '• 6번 카드를 열면 웹앱이 최신 코드인지 확인해 알려 줍니다. 빨간 글씨로 "예전 코드"가 뜨면 위처럼 새 버전으로 배포해 주세요.'],
         ['판정 확인', '',
-          '• 입력기는 반마다 판정(일치·불일치)도 함께 받습니다. 나이스에 넣기 전에 판정이 모두 "일치"인지 먼저 확인해 주세요.']
+          '• 입력기는 반마다 판정(일치·불일치)도 함께 받습니다. 나이스에 넣기 전에 판정이 모두 "일치"인지 먼저 확인해 주세요.\n' +
+          '• 판정은 과목별 개수만 셉니다. 수업 없는 교시(회색 칸)에 적은 글은 hwpx 만들기 때 따로 알려 주니, 그 칸을 비워 주세요.']
       ]
     }
   ];
@@ -3782,13 +3784,21 @@ function designSisuBox_(sh) {
   return true;
 }
 
-function ttEvaluateB35AndMarkC35_(sheet, hr, preloadedSisuInfo) {
+function ttReadB35_(sheet, hr) {
   var bRow = ttGetB35Row_(hr);
-  var bCell = sheet.getRange(bRow, 2), cCell = sheet.getRange(bRow, 3);
+  var bCell = sheet.getRange(bRow, 2);
   var raw = String(bCell.getDisplayValue() || '').trim();
   if (/^\d{1,4}$/.test(raw) && typeof bCell.getValue() === 'number') {
     raw = ('00000' + raw).slice(-5);
   }
+  var digits = /^[0-6]{5}$/.test(raw) ? raw.split('').map(Number) : null;
+  return { raw: raw, digits: digits, b35Row: bRow };
+}
+
+function ttEvaluateB35AndMarkC35_(sheet, hr, preloadedSisuInfo) {
+  var bRow = ttGetB35Row_(hr);
+  var cCell = sheet.getRange(bRow, 3);
+  var raw = ttReadB35_(sheet, hr).raw;
   if (!/^[0-6]{5}$/.test(raw)) {
 
     var badMark = raw ? '확인필요' : '미입력';
@@ -4017,8 +4027,36 @@ function hwpxCheckJudgments_(sheet, config) {
     if (b35.hasB35 && !b35.isMatch) {
       bad.push('• 수업시수(B' + b35.b35Row + ') 합계 ' + b35.b35Sum + '시간 ≠ 실시 합계 ' + b35.sisuTotal + '시간');
     }
+
+    if (b35.hasB35) {
+      ttFindOffPeriodEntries_(ttScanLayout_(sheet, hr, config), b35.digits, config).forEach(function (o) {
+        bad.push('• ' + o.cls + '반 ' + o.day + ' ' + o.period + '교시: 수업 없는 교시(회색 칸)에 "' + o.text + '"가 적혀 있습니다');
+      });
+    }
   }
   return bad;
+}
+
+function ttFindOffPeriodEntries_(layout, periods, config) {
+  var out = [];
+  if (!layout || !periods) return out;
+  var ex = {};
+  String((config && config.excludeKeywords) || '').split(',').forEach(function (w) {
+    w = ttNorm_(w);
+    if (w) ex[w] = true;
+  });
+  (layout.classes || []).forEach(function (cb) {
+    for (var d = 0; d < 5; d++) {
+      for (var p = Math.max(0, Number(periods[d]) || 0); p < 6; p++) {
+        var text = String(ttGetLayoutVal_(layout, cb.row + 1 + p, cb.col + 1 + d) || '').trim();
+        if (!text) continue;
+        var base = ttNormalizeSubject_(text).replace(/\([^)]*\)/g, '');
+        if (ex[base]) continue;
+        out.push({ cls: cb.cls, d: d, p: p, day: APP_CFG.DAYS[d], period: p + 1, text: text });
+      }
+    }
+  });
+  return out;
 }
 
 function hwpxReadWeek_(sheet, config) {
@@ -5360,7 +5398,7 @@ function resetCompleteSystemConfig() {
   Logger.log('모든 설정과 양식 캐시가 초기화되었습니다. 사이드바를 다시 열거나 새로고침해 주세요.');
 }
 
-var APP_VERSION = '2026-12-06.12';
+var APP_VERSION = '2026-12-06.13';
 
 var UPDATE_CFG = {
   REPO: 'KirmaBeatles/weekly-guide-release',
@@ -7092,7 +7130,7 @@ var NEIS_CFG = {
   API: 1,
   URL_PROP: 'NEIS_WEBAPP_URL',
   PERIODS: 6,
-  VER: '2026-12-06.n3'
+  VER: '2026-12-06.n4'
 };
 
 function doGet(e) {
@@ -7114,6 +7152,7 @@ function doGet(e) {
   }
   out.app = NEIS_CFG.APP;
   out.api = NEIS_CFG.API;
+  out.ver = NEIS_CFG.VER;
   return ContentService.createTextOutput(JSON.stringify(out))
     .setMimeType(ContentService.MimeType.JSON);
 }
@@ -7253,11 +7292,19 @@ function neisTimetable_(p) {
   if (!layout.classes.length) throw new Error('"' + target.sheetName + '" 탭에서 학급시간표를 찾지 못했습니다.');
   var ctx = neisBuildResolveCtx_(cfg);
 
+  var b35 = ttReadB35_(sh, hr);
+  var offByCls = {};
+  ttFindOffPeriodEntries_(layout, b35.digits, cfg).forEach(function (o) {
+    (offByCls[o.cls] = offByCls[o.cls] || []).push({ day: o.d, period: o.period, text: o.text });
+  });
+
   var out = {
     week: target.week,
     sheetName: target.sheetName,
     gid: target.gid,
-    mon: target.mon
+    mon: target.mon,
+    periods: b35.digits,
+    b35: { raw: b35.raw, ok: !!b35.digits }
   };
 
   var clsParam = String(p['class'] == null ? '' : p['class']).trim().toLowerCase();
@@ -7270,7 +7317,7 @@ function neisTimetable_(p) {
     var count = Number(cfg.classCount) || layout.classes.length;
     for (var c = 1; c <= count; c++) {
       var one = neisReadClassBlock_(layout, String(c), ctx);
-      if (one) out.classes[String(c)] = { grid: one.grid, info: one.info, judge: one.judge };
+      if (one) out.classes[String(c)] = { grid: one.grid, info: one.info, judge: one.judge, off: offByCls[String(c)] || [] };
       else out.missing.push(String(c));
       if (one && !headSource) headSource = one;
     }
@@ -7284,6 +7331,7 @@ function neisTimetable_(p) {
     out.grid = blk.grid;
     out.info = blk.info;
     out.judge = blk.judge;
+    out.off = offByCls[String(cls)] || [];
     headSource = blk;
   }
 
@@ -7515,8 +7563,39 @@ function neisGetLinkInfo() {
     installed: !!props.getProperty(APP_CFG.PROP_KEY),
     grade: Number(config.grade) || 0,
     title: ss.getName(),
-    app: NEIS_CFG.APP
+    app: NEIS_CFG.APP,
+    codeVer: NEIS_CFG.VER
   };
+}
+
+function neisCheckDeployed() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var url = PropertiesService.getDocumentProperties().getProperty(NEIS_CFG.URL_PROP) || '';
+  var res = { checked: false, reachable: false, deployedVer: '', codeVer: NEIS_CFG.VER, upToDate: false, sameFile: false, message: '' };
+  if (!url) { res.message = '저장된 웹앱 주소가 없습니다.'; return res; }
+  res.checked = true;
+  var body = null;
+  try {
+    var r = UrlFetchApp.fetch(url + '?action=ping', { muteHttpExceptions: true, followRedirects: true });
+    if (r.getResponseCode() === 200) body = JSON.parse(r.getContentText());
+  } catch (e) { body = null; }
+  if (!body || body.app !== NEIS_CFG.APP) {
+    res.message = '웹앱에 연결하지 못했습니다. 주소가 맞는지, 배포의 액세스 권한이 "모든 사용자"인지 확인해 주세요.';
+    return res;
+  }
+  res.reachable = true;
+  res.deployedVer = String(body.ver || '');
+  res.sameFile = body.fileKey === neisFileKey_(ss);
+  res.upToDate = res.deployedVer === NEIS_CFG.VER;
+  if (!res.sameFile) {
+    res.message = '이 주소는 다른 시트의 웹앱입니다. 이 시트에서 배포한 웹앱 주소를 저장해 주세요.';
+  } else if (!res.upToDate) {
+    res.message = '웹앱이 예전 코드입니다' + (res.deployedVer ? ' (' + res.deployedVer + ')' : '') +
+      '. [배포] → [배포 관리] → 연필 → 버전 "새 버전" → [배포]를 해 주세요. (주소는 그대로)';
+  } else {
+    res.message = '웹앱이 최신 코드입니다 (' + NEIS_CFG.VER + ').';
+  }
+  return res;
 }
 
 function neisNormalizeUrl_(url) {
@@ -7543,4 +7622,4 @@ function neisClearLink() {
 }
 
 var G12_BUNDLED_VER = '2026-12-06.g12-15';
-var NEIS_BUNDLED_VER = '2026-12-06.n3';
+var NEIS_BUNDLED_VER = '2026-12-06.n4';
