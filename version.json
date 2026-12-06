@@ -1,21 +1,17 @@
 {
-  "version": "2026-11-26.6",
+  "version": "2026-12-06.1",
   "date": "2026-12-06",
   "notes": [
-    "업데이트 도우미 창의 복사 기능을 보강했습니다. 복사가 안 될 때를 위한 [복사가 안 되면] 방법과, 붙여넣은 뒤 확인할 \"맨 윗줄\" 표시를 넣었습니다."
+    "코드 파일을 정리했습니다. 기능은 그대로이고, 1~2학년 hwpx 코드가 메인 코드(Code.gs)에 합쳐졌습니다.",
+    "업데이트하신다면: 메인 코드(Code.gs)를 붙여넣은 뒤, Apps Script 왼쪽 목록의 1~2학년 hwpx 파일(저학년_hwpx · g12 같은 이름)은 ⋮ → [삭제] 해 주세요. 남겨 두면 예전 코드와 겹칩니다.",
+    "기능 변화가 없으니 지금 쓰는 데 문제가 없으면 업데이트하지 않으셔도 됩니다."
   ],
   "files": [
     {
       "name": "Code",
       "type": "SERVER_JS",
       "path": "Code.gs",
-      "since": "2026-11-26.6"
-    },
-    {
-      "name": "Grade12Hwpx",
-      "type": "SERVER_JS",
-      "path": "Grade12Hwpx.gs",
-      "since": "2026-11-26.6"
+      "since": "2026-12-06.1"
     },
     {
       "name": "TimetableSidebar",
@@ -29,5 +25,13 @@
       "path": "appsscript.json",
       "since": "2026-11-26.4"
     }
-  ]
+  ],
+  "removedFiles": [
+    {
+      "name": "Grade12Hwpx",
+      "hint": "1~2학년 hwpx 코드 파일 (편집기에서 저학년_hwpx · g12 · Grade12Hwpx 같은 이름)"
+    }
+  ],
+  "g12Ver": "2026-11-17.g12-7",
+  "g12Hash": "9e93f7ce52fc6806404d10765b13ea1aaaaef50c"
 }
