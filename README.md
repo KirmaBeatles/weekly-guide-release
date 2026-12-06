@@ -5,6 +5,7 @@
 (개발자: 교사 백천재)
 
 - 이 저장소는 자동으로 만들어진 배포본입니다. 직접 고치지 마세요.
+- 배포본 코드는 주석을 지운 상태입니다. (기능은 주석이 있는 원본과 같습니다)
 - `version.json` : 최신 버전, 바뀐 내용, 파일 목록(파일별 `since` = 마지막으로 바뀐 버전)
 - `Code.gs`, `Grade12Hwpx.gs`, `TimetableSidebar.html`, `appsscript.json` : 스크립트 파일 4개
 

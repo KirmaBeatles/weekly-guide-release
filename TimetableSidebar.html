@@ -310,7 +310,6 @@
       border-radius: 6px;
     }
 
-    /* 클릭형 체육(강당·운동장) 미니 시간표 그리드 */
     .pe-grid-table {
       width: 100%;
       border-collapse: collapse;
@@ -344,7 +343,6 @@
     .sp-slot-2 { background: #e6f4ea; color: #137333; }
     .sp-slot-0 { background: #ffffff; color: #9aa0a6; }
 
-    /* 설정만 저장(보조 버튼) · 지우기 구역 · 체크 줄 */
     .btn-save-only {
       background: #ffffff;
       color: var(--navy);
@@ -392,7 +390,6 @@
       cursor: pointer;
     }
     .check-line input { width: 14px; height: 14px; margin: 0; cursor: pointer; }
-
 
     details summary {
       font-size: 12px;
@@ -473,13 +470,11 @@
     <div id="overlayMsg">처리 중입니다...</div>
   </div>
 
-  <!-- 상단 모드 전환 네비게이션 -->
   <div class="nav-tabs">
     <button class="nav-tab active" id="tabOps" onclick="switchView('ops')">📅 주간 시간표 도구</button>
     <button class="nav-tab" id="tabSetup" onclick="switchView('setup')">⚙️ 학년·전담 설치설정</button>
   </div>
 
-  <!-- VIEW 1: 주간 운영 사이드바 -->
   <div id="viewOps" class="view-section active">
     <div class="card">
       <div class="header-row">
@@ -514,7 +509,7 @@
       <details>
         <summary>기타 시트 관리 도구</summary>
         <div class="sub-tools">
-          <!-- 주간별 행사 대응 클릭형 체육 강당/운동장 변경 도구 -->
+
           <div id="opsPeEditorBox" style="border:1px solid #e0e0e0; border-radius:6px; padding:8px; background:#fafafa;">
             <div class="sec-title" style="margin-bottom:4px;">
               <span>🏃 이번 주 체육 강당·운동장 시간표</span>
@@ -533,7 +528,6 @@
     </div>
   </div>
 
-  <!-- VIEW 2: 설치형 초기 설정 및 전담·교과·점심시간·체육장소 인터뷰 -->
   <div id="viewSetup" class="view-section">
     <div class="card">
       <div class="sec-title"><span>1. 학년 · 학급 · 점심시간 · 시작 주차 설정</span></div>
@@ -622,7 +616,6 @@
       </div>
     </div>
 
-    <!-- 체육 전담이 있을 때만 표시되는 강당(파랑)·운동장(빨강) 클릭형 시간표 인터뷰 -->
     <div class="card" id="setupPeCard">
       <div class="sec-title">
         <span>4. 체육 강당(파랑) · 운동장(빨강) 기본 시간표</span>
@@ -662,9 +655,6 @@
   </div>
   <div class="dev-banner bottom">주간학습안내 프로그램 개발자 : 교사 백천재</div>
   <script>
-    /* =================================================================
-     *  1. 중앙 상태 관리 (APP_STATE) 및 색상 중복 방지 팔레트
-     * ================================================================= */
     const APP_STATE = {
       isInstalled: false,
       isBusy: false,
@@ -674,8 +664,8 @@
       config: null,
       guideData: null,
       opsPeGrid: null,
-      actionSeq: 0,        // 사용자가 작업을 시작할 때마다 1씩 늘어남 (늦게 도착한 자동 새로고침 결과를 버리는 데 사용)
-      pollInFlight: false  // 자동 새로고침 요청이 진행 중인지
+      actionSeq: 0,
+      pollInFlight: false
     };
 
     const POLL_INTERVAL_MS = 10000;
@@ -802,9 +792,6 @@
       ]
     };
 
-    /* =================================================================
-     *  2. Google Apps Script 비동기 Promise 래퍼
-     * ================================================================= */
     function runGas(fnName, ...args) {
       return new Promise((resolve, reject) => {
         google.script.run
@@ -844,9 +831,6 @@
       if (APP_STATE.activeTab === 'setup') renderSetupForm();
     }
 
-    /* =================================================================
-     *  3. 클릭형 체육(강당·운동장) 미니 시간표 렌더링
-     * ================================================================= */
     function renderPeMiniGridHtml(grid, mode) {
       if (!grid || grid.length !== 6) return '';
       const days = ['월', '화', '수', '목', '금'];
@@ -898,9 +882,6 @@
       await handleRunAction('applyPeGrid', APP_STATE.opsPeGrid);
     }
 
-    /* =================================================================
-     *  4. 화면 전환 및 UI 렌더링
-     * ================================================================= */
     function switchView(tab) {
       APP_STATE.activeTab = tab;
       document.getElementById('tabOps').classList.toggle('active', tab === 'ops');
@@ -1332,16 +1313,11 @@
       renderSetupForm();
     }
 
-
     function removeSpecialistRow(idx) {
       APP_STATE.config.specialists.splice(idx, 1);
       renderSetupForm();
     }
 
-
-    /* =================================================================
-     *  5. 실제 구글 시트 연동 액션 핸들러
-     * ================================================================= */
     async function onChangeWeek(sheetName) {
       if (!sheetName) return;
       setBusy(true, '시트 이동 중...');
@@ -1358,7 +1334,6 @@
     async function refreshCurrentGuide(showLoader) {
       if (APP_STATE.isBusy) return;
 
-      // 버튼으로 누른 새로고침
       if (showLoader) {
         setBusy(true, '시트 상태 확인 중...');
         try {
@@ -1372,18 +1347,17 @@
         return;
       }
 
-      // 자동 새로고침: 앞선 요청이 끝나지 않았거나 창이 가려져 있으면 건너뜀
       if (APP_STATE.pollInFlight || document.hidden || APP_STATE.activeTab !== 'ops') return;
       APP_STATE.pollInFlight = true;
       const seqAtStart = APP_STATE.actionSeq;
       try {
         const state = await runGas('getInitialAppState');
-        // 기다리는 사이 다른 작업을 시작했거나 설정 화면으로 옮겼으면, 늦게 온 결과는 버림(입력 중인 값 보호)
+
         if (APP_STATE.actionSeq === seqAtStart && !APP_STATE.isBusy && APP_STATE.activeTab === 'ops') {
           applyServerState(state, false);
         }
       } catch (err) {
-        /* 자동 새로고침 실패는 조용히 넘어감 */
+
       } finally {
         APP_STATE.pollInFlight = false;
       }
@@ -1476,7 +1450,7 @@
       try {
         let res = await runGas('installWeeklyGuideSystem', cfg, false);
         if (res && res.needConfirm) {
-          // 같은 주차 탭이 이미 있으면 지우기 전에 먼저 물어봄
+
           setBusy(false);
           const ok = confirm(
             `'${res.tabName}' 탭이 이미 있습니다.\n` +
@@ -1511,7 +1485,6 @@
       }
     }
 
-    /* ---- 프로그램 업데이트 (GitHub 배포본 확인) ---- */
     function updNotesText_(info) {
       const notes = (info.notes || []).map(n => '• ' + n).join('\n');
       return notes ? '\n\n바뀐 내용\n' + notes : '';
@@ -1527,7 +1500,7 @@
           box.textContent = '새 버전이 있습니다 (' + info.latest + '). 필요하면 위 [업데이트 확인]을 눌러 주세요. (선택 사항)';
           box.style.display = 'block';
         }
-      } catch (e) { /* 확인 실패는 조용히 넘김 */ }
+      } catch (e) {   }
     }
 
     async function handleUpdateClick() {

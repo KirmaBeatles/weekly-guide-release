@@ -1,17 +1,3 @@
-/**
- * ============================================================================
- *  범용 설치형 주간학습안내 통합 시스템 (Code.gs)
- *  - M열·T열 간격 2배 확장(시수계 글자 잘림 해결)
- *  - V2, W2, X2... 부분 전담(보건·자율(연)·동아리(방)) 주차별 시수 입력 칸 & 초과 경고
- *  - 클릭형 체육 강당(파랑)·운동장(빨강) 시간표 인터뷰 및 주간별 실시간 반영
- *  - 점심시간 위치(3·4·5교시 후) 인터뷰 및 점심 걸침 회피 2시간 연강 배치
- *  - 실시간 양방향 연동(onEdit), 판정 셀 자동 보호, 다음주 추가, HWPX 정밀 빌드
- *  - (2026-11-17) HWPX 학급시간표에 시트 글자색 전 과목 반영, [설정만 저장], 새 버튼 그림,
- *    사용설명서 재작성, 같은 주차 탭 덮어쓰기 확인, 중복 함수 정리
- *  - (2026-11-26) B35 입력 시 회색이 되는 칸의 지난주 내용 자동 삭제, GitHub [업데이트] 버튼
- * ============================================================================
- */
-
 var APP_CFG = {
   PROP_KEY: 'WEEKLY_GUIDE_CONFIG_V4',
   JUDGE_MARK: 'HSTACK(IF(rsn',
@@ -22,9 +8,9 @@ var APP_CFG = {
   BTN_W: 300,
   BTN_H: 42,
   BTN_MARK: 'wg-btn-v2',
-  COL_W_CELL: 52,   // 시간표 칸(교시·월~금) 열 너비
-  COL_W_GAP: 32,    // 시간표 사이 빈 열 너비
-  COL_W_NOTE: 40,   // 학습내용 표 '비고'(E열) 너비
+  COL_W_CELL: 52,
+  COL_W_GAP: 32,
+  COL_W_NOTE: 40,
   DAYS: ['월', '화', '수', '목', '금'],
   DEFAULT_PERIODS: [6, 6, 5, 6, 6],
   COLORS: {
@@ -71,10 +57,6 @@ var HWPX_CFG = {
   MIN_FONT: 700
 };
 
-/* ============================================================================
- *  1. 메뉴, 사이드바 호출 및 중앙 설정(APP_STATE) 로드/저장
- * ============================================================================ */
-
 function onOpen() {
   try {
     SpreadsheetApp.getUi()
@@ -109,7 +91,6 @@ function onOpen() {
   } catch (e2) {}
 }
 
-/** 초기 시트의 [설치하기] 버튼 클릭 시 사이드바를 설치 설정 탭으로 바로 열기 */
 function openInstallSidebar() {
   try {
     CacheService.getUserCache().put('TT_FORCE_OPEN_TAB', 'setup', 60);
@@ -117,7 +98,6 @@ function openInstallSidebar() {
   openTimetableSidebar();
 }
 
-/** 기본 시트 상단 [설치하기] 버튼 + 주간학습안내 사용설명서 + 저작권 및 개발자 표기 생성 */
 function buildManualCoverSheet() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var targetName = '사용설명서(설치)';
@@ -153,7 +133,6 @@ function buildManualCoverSheet() {
   if (sh.getMaxRows() < needRows) sh.insertRowsAfter(sh.getMaxRows(), needRows - sh.getMaxRows());
   if (sh.getMaxColumns() < 6) sh.insertColumnsAfter(sh.getMaxColumns(), 6 - sh.getMaxColumns());
 
-  // 열 너비 (A: 왼쪽 여백, B: 구분, C: 버튼·위치, D: 방법, E: 오른쪽 여백)
   var W_B = 150, W_C = 200, W_D = 640;
   sh.setColumnWidth(1, 24);
   sh.setColumnWidth(2, W_B);
@@ -163,7 +142,6 @@ function buildManualCoverSheet() {
 
   var NAVY = '#1f3b63';
 
-  // 1) 상단 제목
   sh.setRowHeight(1, 12);
   sh.getRange(2, 2, 1, 3).merge()
     .setValue('📅 주간학습안내 자동화 프로그램 — 설치 및 사용 설명서')
@@ -172,7 +150,6 @@ function buildManualCoverSheet() {
     .setHorizontalAlignment('center').setVerticalAlignment('middle');
   sh.setRowHeight(2, 44);
 
-  // 2) [설치하기] 버튼 영역
   sh.getRange(3, 2, 2, 1).merge()
     .setBackground('#e8f0fe')
     .setHorizontalAlignment('center').setVerticalAlignment('middle')
@@ -194,7 +171,6 @@ function buildManualCoverSheet() {
 
   sh.setRowHeight(5, 12);
 
-  // 3) 표 머리글
   sh.getRange(6, 2, 1, 3).setValues([['무엇을', '버튼 · 위치', '어떻게']])
     .setFontSize(11).setFontWeight('bold')
     .setBackground('#f1f3f4').setFontColor('#202124')
@@ -202,7 +178,6 @@ function buildManualCoverSheet() {
     .setBorder(true, true, true, true, true, true, '#9aa0a6', SpreadsheetApp.BorderStyle.SOLID);
   sh.setRowHeight(6, 30);
 
-  // 4) 본문
   var capB = Math.floor((W_B - 16) / 14.5);
   var capC = Math.floor((W_C - 16) / 13.6);
   var capD = Math.floor((W_D - 16) / 13.6);
@@ -251,7 +226,6 @@ function buildManualCoverSheet() {
   sh.setRowHeight(curRow, 12);
   curRow++;
 
-  // 5) 하단 개발자 및 저작권 표시
   sh.getRange(curRow, 2, 1, 3).merge()
     .setValue('주간학습안내 프로그램 개발자 : 교사 백천재')
     .setFontSize(11).setFontWeight('bold')
@@ -273,13 +247,12 @@ function buildManualCoverSheet() {
   ss.setActiveSheet(sh);
   sh.setActiveSelection('A1');
   SpreadsheetApp.flush();
-  // 스크립트로 넣은 버튼 그림은 화면에 바로 안 보일 때가 있어(구글 시트 현상) 새로고침을 안내
+
   try {
     ss.toast('[설치하기] 버튼이 안 보이면 새로고침(F5)을 한 번 해 주세요.', '사용설명서를 만들었습니다', 10);
   } catch (eToast) {}
 }
 
-/** 사용설명서 본문: [무엇을, 버튼·위치, 어떻게] — 가운데 칸이 빈 줄은 설명을 넓게 씁니다 */
 function mnManualSections_() {
   return [
     {
@@ -433,13 +406,11 @@ function mnManualSections_() {
   ];
 }
 
-/** 버튼 그림(2배 해상도 PNG) 불러오기 */
 function sbButtonBlob_(kind) {
   var b64 = kind === 'install' ? BTN_IMG.INSTALL : (kind === 'update' ? BTN_IMG.UPDATE : BTN_IMG.OPEN);
   return Utilities.newBlob(Utilities.base64Decode(b64), 'image/png', kind + '_btn.png');
 }
 
-/** 사용설명서 탭 B3:B4 칸에 [설치하기] 버튼 놓기 (예전 버튼은 지움) */
 function sbPlaceInstallButton_(sh) {
   sh.getImages().forEach(function (img) {
     try { if (img.getScript() === 'openInstallSidebar') img.remove(); } catch (e) {}
@@ -462,7 +433,6 @@ function sbPlaceInstallButton_(sh) {
   }
 }
 
-/** 메뉴: 모든 주차 탭과 사용설명서 탭의 버튼을 새 디자인으로 교체 */
 function refreshSheetButtons() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var n = 0;
@@ -482,7 +452,6 @@ function openTimetableSidebar() {
   SpreadsheetApp.getUi().showSidebar(html);
 }
 
-/** 기본 체육 강당(blue)·운동장(red) 6교시×5요일 그리드 */
 function getDefaultPeGrid_() {
   var grid = [];
   for (var p = 0; p < 6; p++) {
@@ -531,7 +500,6 @@ function getDefaultConfig_() {
   };
 }
 
-/** 전담과목별 6교시×5요일 수용 학급 수(0, 1, 2) 그리드 정규화 */
 function ttNormalizeSlotGrid_(sp) {
   if (sp && Array.isArray(sp.slotGrid) && sp.slotGrid.length === 6) {
     var valid = true;
@@ -802,11 +770,6 @@ function sbBuildGuideData_(sh, config) {
   };
 }
 
-/* ============================================================================
- *  1-1. 설정 검증·정리, 설정만 저장, 공통 도우미(잠금·연도)
- * ============================================================================ */
-
-/** 다른 사람이 작업 중이면 알기 쉬운 안내를 띄움 */
 function ttWaitLock_(lock) {
   try {
     lock.waitLock(30000);
@@ -815,7 +778,6 @@ function ttWaitLock_(lock) {
   }
 }
 
-/** 탭 날짜(월)에 맞는 연도: 첫날의 달보다 앞선 달(예: 2학기의 1~2월)은 다음 해로 봄 */
 function ttYearForMonth_(config, month) {
   var parts = String((config && config.firstDate) || '').split('-');
   var y = Number(parts[0]);
@@ -824,7 +786,6 @@ function ttYearForMonth_(config, month) {
   return (firstMonth && Number(month) < firstMonth) ? y + 1 : y;
 }
 
-/** 사이드바에서 받은 설정을 검증하고 깨끗한 설정 객체로 정리 (설치·설정만 저장 공용) */
 function ttCleanConfig_(config) {
   config = config || {};
   var def = getDefaultConfig_();
@@ -967,7 +928,6 @@ function ttCleanConfig_(config) {
   };
 }
 
-/** 이미 만든 탭의 표 모양·판정 수식에 들어 있어 [설정만 저장]으로 바꿀 수 없는 항목 찾기 */
 function ttStructuralDiff_(prev, next) {
   var diff = [];
   var words = function (s) {
@@ -993,7 +953,6 @@ function ttStructuralDiff_(prev, next) {
   return diff;
 }
 
-/** 사이드바 [설정만 저장]: 탭을 새로 만들지 않고 색·배정 조건 등만 저장 */
 function saveWeeklyGuideSettings(config) {
   var raw = PropertiesService.getDocumentProperties().getProperty(APP_CFG.PROP_KEY);
   if (!raw) {
@@ -1013,7 +972,6 @@ function saveWeeklyGuideSettings(config) {
   return getInitialAppState();
 }
 
-/** 메뉴·사이드바: 현재 탭에서 수업 없는 교시(B35 기준)를 회색으로 칠하기 */
 function applyNoClassBackgroundsHere() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sh = ss.getActiveSheet();
@@ -1026,7 +984,6 @@ function applyNoClassBackgroundsHere() {
   ss.toast('수업이 없는 교시를 회색으로 칠했습니다.', '수업 없는 칸', 4);
 }
 
-/** 메뉴: 등록해 둔 hwpx 양식을 지우고 다시 고르게 하기 */
 function resetHwpxTemplateFromMenu() {
   var ui = SpreadsheetApp.getUi();
   var res = ui.alert(
@@ -1038,10 +995,6 @@ function resetHwpxTemplateFromMenu() {
   resetHwpxTemplate();
   SpreadsheetApp.getActiveSpreadsheet().toast('양식을 지웠습니다. hwpx 작성 버튼을 누르면 새 양식을 고를 수 있습니다.', 'hwpx 양식', 5);
 }
-
-/* ============================================================================
- *  2. 설치 마법사: M열·T열 간격 2배, V2:W6 보조 시수 칸, 체육 배경색 인터뷰 반영
- * ============================================================================ */
 
 function installWeeklyGuideSystem(config, overwrite) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -1073,7 +1026,7 @@ function installWeeklyGuideSystem(config, overwrite) {
     var tabName = startWeek + '주(' + (mon.getMonth() + 1) + '.' + mon.getDate() + '~' + (fri.getMonth() + 1) + '.' + fri.getDate() + '.) 주간학습안내';
     var exist = ss.getSheetByName(tabName);
     if (exist && !overwrite) {
-      // 같은 이름의 탭이 이미 있으면 아무것도 바꾸지 않고 사이드바에서 먼저 확인받음
+
       return { ok: false, needConfirm: true, tabName: tabName };
     }
 
@@ -1338,8 +1291,6 @@ function installWeeklyGuideSystem(config, overwrite) {
   }
 }
 
-
-/** G열부터 시간표 열 너비 맞추기: 시간표 칸(교시·월~금)은 COL_W_CELL, 시간표 사이 빈 열은 COL_W_GAP */
 function ttApplyTimetableColumnWidths_(sh, maxRightCol) {
   for (var start = 7; start <= maxRightCol; start += 7) {
     var cellCols = Math.min(6, maxRightCol - start + 1);
@@ -1348,7 +1299,6 @@ function ttApplyTimetableColumnWidths_(sh, maxRightCol) {
   }
 }
 
-/** 메뉴: 지금 열려 있는 주차 탭의 시간표 열 너비와 비고(E열) 너비를 맞춤 (이미 만든 탭용) */
 function applyTimetableColumnWidthsHere() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sh = ss.getActiveSheet();
@@ -1447,14 +1397,13 @@ function applyPeGridToActiveSheet(peGrid) {
   return getInitialAppState();
 }
 
-
 function pickAvailableColor_(usedMap, subjectName) {
   var preset = SUBJECT_COLOR_PRESETS[subjectName];
   if (preset && preset !== '#000000' && !usedMap[preset]) return preset;
   for (var i = 0; i < UNIQUE_COLOR_PALETTE.length; i++) {
     if (!usedMap[UNIQUE_COLOR_PALETTE[i]]) return UNIQUE_COLOR_PALETTE[i];
   }
-  // 준비한 색을 다 쓰면 어두운 계열 색을 헥스(#rrggbb)로 만들어 씀
+
   var n = Object.keys(usedMap).length;
   var hx = function (v) { return ('0' + (v % 150).toString(16)).slice(-2); };
   return '#' + hx(40 + n * 67) + hx(20 + n * 101) + hx(60 + n * 43);
@@ -1544,10 +1493,6 @@ function buildSpecialistJudgeFormula_(sm, allSpecMeta, currList, config) {
     'HSTACK(IF(rsn="","일치","불일치"),rsn))';
 }
 
-/* ============================================================================
- *  3. 판정 칸 자동 보호
- * ============================================================================ */
-
 function setupTrigger() {
   var ss = SpreadsheetApp.getActive();
   ScriptApp.getProjectTriggers()
@@ -1588,10 +1533,6 @@ function protectAllSheets() {
   });
 }
 
-/* ============================================================================
- *  4. 양방향 실시간 연동 & B35/C35 시수 검증 (onEdit)
- * ============================================================================ */
-
 function onEdit(e) {
   if (!e || !e.range) return;
   var sheet = e.range.getSheet();
@@ -1619,7 +1560,7 @@ function onEdit(e) {
       var b35Layout = ttScanLayout_(sheet, hr, config);
       if (b35Layout.classes.length || b35Layout.specialists.length) {
         var rule = ttResolveDailyPeriods_(sheet, hr, b35Layout, sisuInfo);
-        // B35가 올바른 5자리일 때만, 새로 회색이 된 칸에 남은 지난주 내용을 함께 지움
+
         var clr = ttApplyNoClassBackgrounds_(sheet, b35Layout, rule.periods, config, rule.hasB35);
         if (clr && (clr.cls || clr.spec)) {
           try {
@@ -1687,7 +1628,6 @@ function ttHandleClassCellEdit_(sheet, layout, hit, r, c, newVal, oldVal, config
   var maps = ttBuildSpecialistMaps_(config);
   var byClassLabel = maps.byClassLabel;
 
-  // 1) 기존에 우리 반이 들어가 있던 다른 전담시간표 칸에서 우리 반만 제거 (2-1/2-2면 2-2는 유지)
   if (oldSubj) {
     if (oldSubj !== subj && byClassLabel[oldSubj]) {
       var oldMeta = byClassLabel[oldSubj];
@@ -1702,7 +1642,6 @@ function ttHandleClassCellEdit_(sheet, layout, hit, r, c, newVal, oldVal, config
     });
   }
 
-  // 2) 새로 입력한 과목이 전담인 경우 처리
   var specMeta = byClassLabel[subj];
   if (specMeta) {
     var specSubj = ttNorm_(specMeta.subject);
@@ -1727,7 +1666,7 @@ function ttHandleClassCellEdit_(sheet, layout, hit, r, c, newVal, oldVal, config
       var existingList = ttParseClassNumList_(firstVal);
 
       if (existingList.indexOf(clsNum) < 0) {
-        // 정원이 꽉 찬 경우 가장 먼저 들어있던 반을 밀어내고, 그 반의 학급시간표에서도 해당 전담 삭제
+
         while (existingList.length >= maxCap) {
           var evictedCls = existingList.shift();
           var evictedBlock = layout.classesByNum[evictedCls];
@@ -1771,7 +1710,6 @@ function ttHandleSpecCellEdit_(sheet, layout, hit, r, c, newVal, oldVal, config)
   var newClsList = ttParseClassNumList_(newVal);
   var oldClsList = ttParseClassNumList_(oldVal);
 
-  // 1) 전담시간표에서 빠진 반들의 학급시간표 칸 비우기
   if (oldClsList.length > 0) {
     oldClsList.forEach(function (oc) {
       if (newClsList.indexOf(oc) >= 0) return;
@@ -1805,14 +1743,12 @@ function ttHandleSpecCellEdit_(sheet, layout, hit, r, c, newVal, oldVal, config)
     });
   }
 
-  // 2) 빈 칸으로 지워진 경우 서식 초기화
   if (!newClsList.length) {
     cell.setFontColor(APP_CFG.COLORS.DEFAULT).setFontSize(10);
     ttSetLayoutCell_(layout, r, c, '', APP_CFG.COLORS.DEFAULT);
     return;
   }
 
-  // 3) 입력된 반 목록을 '2-1/2-2' 형태로 정규화·정렬하고 각 반 학급시간표에 반영
   var fontColor = specMeta.color || APP_CFG.COLORS.DEFAULT;
   if (specMeta.peColorMode || ttIsSpecialistPe_(specMeta)) {
     var bgKind = ttClassifyBgColor_(cell.getBackground());
@@ -1833,10 +1769,6 @@ function ttHandleSpecCellEdit_(sheet, layout, hit, r, c, newVal, oldVal, config)
     }
   });
 }
-
-/* ============================================================================
- *  5. 전담 조건(V5/W5 보조시수·점심시간·2시간 연강) 임의 배치 & 학급 시간표 임의 배치
- * ============================================================================ */
 
 function autoAssignSpecialistTimetable() {
   var tStart = Date.now();
@@ -1870,7 +1802,6 @@ function autoAssignSpecialistTimetable() {
   var lunchAfter = Number(config.lunchAfterPeriod) || (Number(config.grade) <= 3 ? 3 : 4);
   var classNums = layout.classes.map(function (cb) { return cb.cls; }).sort(function (a, b) { return Number(a) - Number(b); });
 
-  // 담임용 일반 체육(homeroomPeSpecs)과 전담 사이클 그룹(cycleSpecs) 분리
   var homeroomPeSpecs = [];
   var cycleSpecs = [];
   config.specialists.forEach(function (sp) {
@@ -1898,7 +1829,6 @@ function autoAssignSpecialistTimetable() {
     for (var p0 = 0; p0 < 6; p0++) validSpecByClassSlot[c].push(['', '', '', '', '']);
   });
 
-  // 1) 모든 전담시간표 블록을 한 번에 읽어 사전 배정 학급 수집 및 메모리 배열 캐싱
   var specBlockCache = {};
   (config.specialists || []).forEach(function (sp) {
     var s = ttNorm_(sp.subject);
@@ -1924,7 +1854,6 @@ function autoAssignSpecialistTimetable() {
     });
   });
 
-  // 2) 학급시간표를 읽어 전담시간표에 없는 잔여(중복) 전담 칸을 메모리 상에서 정리
   layout.classes.forEach(function (cb) {
     classGrid[cb.cls] = [];
     specBusy[cb.cls] = [];
@@ -1984,7 +1913,6 @@ function autoAssignSpecialistTimetable() {
       peKindGrids[s].push(['', '', '', '', '']);
     }
 
-    // 3) 전담시간표의 불가 문구('X', '선거'), 사전 배정 학급, 강당·운동장 배경색 스캔 및 고정
     (specBlockCache[s] || []).forEach(function (sbObj) {
       var vals = sbObj.vals;
       var bgs = sbObj.bgs;
@@ -2033,7 +1961,6 @@ function autoAssignSpecialistTimetable() {
       }
     });
 
-    // 4) 반별 기배정 시수가 주당 기준 시수(K)를 초과했는지 사전 점검
     var preCountByCls = {};
     classNums.forEach(function (c) { preCountByCls[c] = 0; });
     for (var p4 = 0; p4 < 6; p4++) {
@@ -2062,10 +1989,7 @@ function autoAssignSpecialistTimetable() {
   var tSolveEnd = tSolveStart;
   if (subjects.length > 0) {
     for (var attempt = 0; attempt < 75; attempt++) {
-      // 1단계(0~29): 균등 차시(4~5차시) + 공강 금지(noGap) + 일일 전담 1~2시간 엄격 적용
-      // 2단계(30~44): 특정 요일 행사(X)로 하한(4차시) 충족이 어려울 때만 하한 완화 (상한 5차시·공강 금지는 유지)
-      // 3단계(45~59): 4일 수업 등으로 5차시 상한만으로 총 시수 수용이 불가능할 때만 최소 요일 6차시 허용
-      // 4단계(60~74): 특수 제약 시 공강·균등 하한 완화 (1~N반 사이클 규칙은 끝까지 유지)
+
       var enforceMinDaily = attempt < 30;
       var allow6thPeriod = attempt >= 45;
       var relaxNoGap = attempt >= 60;
@@ -2088,7 +2012,6 @@ function autoAssignSpecialistTimetable() {
       throw new Error('전담 조건(1~' + classNums.length + '반 사이클·일일 차시 균등·6차시 확장) 및 기존 고정 시간표와 겹쳐 배정할 수 없습니다. 판정 란에 칸부족을 표시했습니다.');
     }
 
-    // 전담시간표 및 학급시간표 결과를 메모리 배열에 반영 후 블록별 일괄 쓰기
     subjects.forEach(function (s) {
       var sp = specRuleBySubj[s];
       var cLabel = ttNorm_(sp.classLabel) || s;
@@ -2146,7 +2069,6 @@ function autoAssignSpecialistTimetable() {
     });
   }
 
-  // 담임용 일반 체육(체육(전) 제외) 독립 배정 (일괄 쓰기 연동)
   homeroomPeSpecs.forEach(function (peSp) {
     var peName = ttNorm_(peSp.subject);
     var peClassLabel = ttNorm_(peSp.classLabel) || peName;
@@ -2211,7 +2133,6 @@ function autoAssignSpecialistTimetable() {
     });
   });
 
-  // 변경된 학급시간표 블록만 반당 1회씩 일괄 쓰기
   layout.classes.forEach(function (cb) {
     if (!classDirty[cb.cls]) return;
     sheet.getRange(cb.row + 1, cb.col + 1, 6, 5)
@@ -2229,8 +2150,6 @@ function autoAssignSpecialistTimetable() {
   ss.toast('전담 사이클 및 일일 균등 배치를 완료했습니다. (' + sec(tEnd - tStart) + ')', '전담시간표 배치', 4);
 }
 
-
-/** 전담 체육(체육(전), 강당/운동장 사용) 여부 판별 (체육(보)는 교실 수업이므로 false) */
 function ttIsSpecialistPe_(sp) {
   if (!sp) return false;
   var s = ttNorm_(sp.subject);
@@ -2238,14 +2157,6 @@ function ttIsSpecialistPe_(sp) {
   return /^체육\(전/.test(s) || /^체육\(전/.test(c);
 }
 
-/**
- * 전담과목 통합 솔버 (균등 차시 + 공강 금지 + 엄격 사이클 + 조기 가지치기):
- * 1) 시간순 엄격 사이클: (1~N반 랜덤) × K회
- * 2) 전담교사 일일 시수 균등: 주당 총 시수(N×K)와 수업일수(D) 기준 4~5차시(4,4,4,4,5) 균등 배분
- * 3) 공강 금지(noGap): 첫 수업 시작 후 빈 교시를 건너뛰지 않고 연속 블록으로 배치
- * 4) 학급별 하루 전담 시수 균등: 하루 1~2시간(floor(T/D)~ceil(T/D)) 유지
- * 5) 체육(전): 1순위 파랑(강당), 2순위 빨강(운동장), 3순위 미지정 칸 우선 배정
- */
 function ttSolveConfiguredSpecialists_(subjects, specRuleBySubj, sisu, auxSisuMap, classNums, baseClassGrid, allowedPeriods, specBlocked, fixedGrids, peKindGrids, enforceMinDaily, allow6thPeriod, relaxNoGap, relaxBalance, lunchAfter) {
   var numClasses = classNums.length;
   var busy = {};
@@ -2390,7 +2301,6 @@ function ttSolveConfiguredSpecialists_(subjects, specRuleBySubj, sisu, auxSisuMa
 
     if (subSlots.length < totalTargetLessons) return false;
 
-    // 각 시점(si) 이후 요일별 남은 열린 슬롯 수 사전 계산
     var remOpenFromSlot = new Array(subSlots.length + 1);
     remOpenFromSlot[subSlots.length] = [0, 0, 0, 0, 0];
     for (var siR = subSlots.length - 1; siR >= 0; siR--) {
@@ -2405,7 +2315,6 @@ function ttSolveConfiguredSpecialists_(subjects, specRuleBySubj, sisu, auxSisuMa
     }
     var numOpenDays = Math.max(1, openDaysList.length);
 
-    // 주당 균등 범위 계산 (예: 21시간 / 5일 -> idealMin=4, idealMax=5)
     var idealMin = Math.floor(totalTargetLessons / numOpenDays);
     var idealMax = Math.ceil(totalTargetLessons / numOpenDays);
     var cfgMin = Number(sp.minDaily) || 1;
@@ -2420,7 +2329,6 @@ function ttSolveConfiguredSpecialists_(subjects, specRuleBySubj, sisu, auxSisuMa
       ? Math.max(baseMax, maxFixedDay, 6)
       : Math.max(baseMax, maxFixedDay);
 
-    // 5차시(idealMax)가 배정될 요일을 무작위로 분산 선택 (항상 월요일에 쏠리지 않도록 방지)
     var extraDaysCount = totalTargetLessons % numOpenDays;
     var preferredMaxDayMap = {};
     var shuffledOpenDays = ttShuffle_(openDaysList.slice());
@@ -2462,20 +2370,17 @@ function ttSolveConfiguredSpecialists_(subjects, specRuleBySubj, sisu, auxSisuMa
     var cycleUsed = [];
     for (var cy = 0; cy < K; cy++) cycleUsed.push({});
 
-    // 조기 가지치기: (1) 요일별 최소/최대 차시 충족 가능 여부 + (2) 학급별 하루 1~2시간 전담 균등 가능 여부
     function canProceed(si, lessonIdx) {
       var remLessons = totalTargetLessons - lessonIdx;
       var curD = si < subSlots.length ? subSlots[si].d : 5;
       var curP = si < subSlots.length ? subSlots[si].p : 0;
 
-      // 1) 이미 지나간 요일(d < curD)은 최소 차시(effectiveMin)를 반드시 충족해야 함
       for (var dPast = 0; dPast < curD; dPast++) {
         if (remOpenFromSlot[0][dPast] > 0 && dayCount[dPast] < effectiveMin) {
           return false;
         }
       }
 
-      // 2) 현재 및 이후 요일들의 최대 수용 가능 시수 합산
       var maxFutureReachable = 0;
       for (var dFut = curD; dFut < 5; dFut++) {
         var remOpen = remOpenFromSlot[si][dFut];
@@ -2490,7 +2395,6 @@ function ttSolveConfiguredSpecialists_(subjects, specRuleBySubj, sisu, auxSisuMa
       }
       if (maxFutureReachable < remLessons) return false;
 
-      // 3) 학급별 하루 전담 시수 하한(minSpecPerDay) 충족 가능 여부
       if (minSpecPerDay > 0) {
         for (var ci = 0; ci < classNums.length; ci++) {
           var c = classNums[ci];
@@ -2533,7 +2437,6 @@ function ttSolveConfiguredSpecialists_(subjects, specRuleBySubj, sisu, auxSisuMa
       var sl = subSlots[si];
       var cycleIdx = Math.floor(lessonIdx / numClasses);
 
-      // A. 사전 고정된 칸
       if (sl.fixedCls) {
         var fCls = sl.fixedCls;
         var wasUsedInCycle = !!cycleUsed[cycleIdx][fCls];
@@ -2562,7 +2465,6 @@ function ttSolveConfiguredSpecialists_(subjects, specRuleBySubj, sisu, auxSisuMa
         return false;
       }
 
-      // B. 공강 금지(noGap) 검사: 이미 시작한 날에 빈 교시를 건너뛰었으면 이 슬롯은 건너뜀
       var gapViolation = enforceNoGap &&
         !hasPreFixedGapOnDay[sl.d] &&
         dayFirstPeriod[sl.d] !== -1 &&
@@ -2666,7 +2568,6 @@ function ttSolveConfiguredSpecialists_(subjects, specRuleBySubj, sisu, auxSisuMa
 
   return solveSubj(0) ? resultGrids : null;
 }
-
 
 function ttIsPeriodAllowedByRule_(pZeroBased, rule) {
   if (rule === 'morning') return pZeroBased <= 2;
@@ -2778,7 +2679,6 @@ function ttRunClassTimetableAssign_(targetCls) {
     }
   });
 
-  // 2시간 연강 우선 배정 (메모리 배열 처리)
   (config.curriculum || []).forEach(function (curItem) {
     var subj = ttNorm_(curItem.subject);
     if (!curItem.isConsecutive || fullSpecSubjs[subj] || subj === '창체') return;
@@ -2799,7 +2699,6 @@ function ttRunClassTimetableAssign_(targetCls) {
     }
   });
 
-  // 나머지 일반 과목 배정 후 반당 1회씩 일괄 쓰기
   targetBlocks.forEach(function (cb) {
     var cls = cb.cls;
     var blanks = [];
@@ -2958,7 +2857,6 @@ function ttAssignConsecutiveBlocks_(targetBlocks, classGrid, classDisplayGrid, c
   });
 }
 
-
 function ttAssignPeByCycles_(sheet, layout, classNums, classGrid, classValMat, classColorMat, classDirty, specBusy, peCachedBlocks, peSlots, peTarget, allowedPeriods, peClassLabel, childLabels) {
   var alreadyPe = {};
   var peDayCount = {};
@@ -3013,10 +2911,6 @@ function ttAssignPeByCycles_(sheet, layout, classNums, classGrid, classValMat, c
   classNums.forEach(function (c) { peRemain[c] = Math.max(0, peTarget - alreadyPe[c]); });
   return { peRemain: peRemain };
 }
-
-/* ============================================================================
- *  6. 다음주 탭 추가
- * ============================================================================ */
 
 function addNextWeekTab() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -3138,10 +3032,6 @@ function addNextWeekTab() {
   }
 }
 
-/* ============================================================================
- *  7. 사이드바 통합 액션 라우터 & 삭제/서식 유틸리티
- * ============================================================================ */
-
 function sbRunAction(action, param) {
   switch (action) {
     case 'clearSpec':
@@ -3242,18 +3132,12 @@ function sbClearClassTimetable() {
   ss.toast('일반 학급시간표 내용을 지웠습니다. (전담 수업 칸은 보호됨)', '학급시간표 삭제 완료', 4);
 }
 
-/**
- * 수업 없는 교시(B35 기준)를 회색으로 칠함.
- * clearContent=true 이면 회색이 되는 칸에 남아 있는 내용(지난주에서 넘어온 시간표 등)도 지움.
- * 반환: { cls: 지운 학급시간표 칸 수, spec: 지운 전담시간표 칸 수 }
- */
 function ttApplyNoClassBackgrounds_(sheet, layout, allowedPeriods, config, clearContent) {
   var noClassBg = APP_CFG.COLORS.NO_CLASS_BG;
   var grayKey = String(noClassBg).toLowerCase();
   var cleared = { cls: 0, spec: 0 };
   var clearA1 = [];
 
-  // 회색이 될 칸(p >= allowedPeriods[d])에 내용이 있으면 지울 목록에 담음
   var collectClear = function (b, kind) {
     if (!clearContent) return;
     var vals = ttLayoutSlice_(sheet, layout, 'vals', b.row + 1, b.col + 1, 6, 5);
@@ -3268,7 +3152,6 @@ function ttApplyNoClassBackgrounds_(sheet, layout, allowedPeriods, config, clear
     }
   };
 
-  // 시간표 영역 전체 바탕색을 한 번에 읽어 두고(layout.bgs), 블록마다 잘라 씀
   if (layout && layout.vals && layout.vals.length) {
     layout.bgs = sheet.getRange(layout.top, layout.left, layout.vals.length, layout.vals[0].length).getBackgrounds();
   }
@@ -3285,8 +3168,6 @@ function ttApplyNoClassBackgrounds_(sheet, layout, allowedPeriods, config, clear
     }
   };
 
-  // 학급시간표: 선생님이 직접 칠한 바탕색(특수학급 표시 등)은 그대로 두고,
-  // 수업 없는 교시만 회색으로, 다시 수업이 생긴 회색 칸만 흰색으로 바꿈
   layout.classes.forEach(function (cb) {
     collectClear(cb, 'cls');
     var bgs = ttLayoutSlice_(sheet, layout, 'bgs', cb.row + 1, cb.col + 1, 6, 5);
@@ -3305,7 +3186,6 @@ function ttApplyNoClassBackgrounds_(sheet, layout, allowedPeriods, config, clear
     if (changed) writeBlock(cb, bgs);
   });
 
-  // 전담시간표: 수업 없는 교시는 회색, 나머지는 흰색(체육 강당·운동장 색은 유지)
   var maps = ttBuildSpecialistMaps_(config || loadAppConfig_());
   layout.specialists.forEach(function (sb) {
     collectClear(sb, 'spec');
@@ -3327,7 +3207,6 @@ function ttApplyNoClassBackgrounds_(sheet, layout, allowedPeriods, config, clear
     if (changed) writeBlock(sb, bgs);
   });
 
-  // 지난주에서 넘어온 내용 지우기 (전담·학급 양쪽을 같이 지우므로 서로 어긋나지 않음)
   if (clearA1.length) {
     var rl = sheet.getRangeList(clearA1);
     rl.clearContent();
@@ -3335,10 +3214,6 @@ function ttApplyNoClassBackgrounds_(sheet, layout, allowedPeriods, config, clear
   }
   return cleared;
 }
-
-/* ============================================================================
- *  8. 내부 공통 도우미 (V2:W6 보조시수 읽기, 레이아웃 스캔, B35/C35 판정, 순수 JS PNG 버튼)
- * ============================================================================ */
 
 function ttHeaderRow_(sheet) {
   var n = Math.min(8, sheet.getMaxRows());
@@ -3449,10 +3324,6 @@ function ttScanLayout_(sheet, hr, config) {
   };
 }
 
-/**
- * 시간표 영역을 한 번에 읽어 둔 값(layout.vals / colors / bgs)에서 필요한 블록만 잘라 돌려줌.
- * (반마다·전담표마다 시트를 따로 읽지 않도록 해 속도를 높임. 영역 밖이면 시트에서 직접 읽음)
- */
 function ttLayoutSlice_(sheet, layout, kind, row, col, numRows, numCols) {
   var src = layout ? layout[kind] : null;
   if (src && src.length) {
@@ -3506,7 +3377,6 @@ function ttClearSpecEntryIfMatch_(sheet, layout, subj, p, d, clsNum, fontColor) 
   });
 }
 
-/** '2-1/2-2', '2-1, 2-2', '1/2' 등에서 학급 번호 배열(['1', '2']) 추출 */
 function ttParseClassNumList_(text) {
   var raw = String(text == null ? '' : text).trim();
   if (!raw) return [];
@@ -3522,7 +3392,6 @@ function ttParseClassNumList_(text) {
   return list.sort(function (a, b) { return Number(a) - Number(b); });
 }
 
-/** 전담시간표 셀에 1학급('2-1') 또는 2학급('2-1/2-2') 서식 적용 (글자 크기 10pt 통일) */
 function ttFormatSpecCell_(sheet, cell, clsNums, gradePrefix, fontColor) {
   var sorted = (clsNums || []).slice().sort(function (a, b) { return Number(a) - Number(b); });
   if (!sorted.length) {
@@ -3699,7 +3568,6 @@ function ttRestoreSpecialistJudgment_(sheet, sb) {
   }
 }
 
-/** 주차 탭 B36 칸에 [시간표 도구 열기] 버튼 놓기. 예전 디자인 버튼이 있으면 새 것으로 바꿈 */
 function sbEnsureSidebarButton_(sh, force) {
   sbEnsureUpdateButton_(sh, force);
   var hasNew = false;
@@ -3733,10 +3601,6 @@ function ttShuffle_(arr) {
   return arr;
 }
 
-/* ============================================================================
- *  9. 주간학습안내 HWPX 자동 작성 엔진 (1면 시간표 회색음영 hc:fillBrush + 1면 표 높이 고정 + 2면 분리)
- * ============================================================================ */
-
 function makeWeeklyHwpx() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sheet = ss.getActiveSheet();
@@ -3762,7 +3626,6 @@ function makeWeeklyHwpx() {
   var res = hwpxGetOrBuild_(ss, sheet, tpl, config);
   hwpxShowDialog_({ mode: 'result', result: res }, '주간학습안내 hwpx 파일');
 }
-
 
 function hwpxRegisterTemplate(b64, sheetId) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -3912,7 +3775,7 @@ function hwpxReadWeek_(sheet, config) {
       var line = [];
       for (var d = 0; d < 5; d++) {
         var t = String(vals[p][d] || '').replace(/\r/g, '').trim();
-        // 모든 과목의 시트 글자색을 '#RRGGBB'로 기록 (빈칸은 검정)
+
         line.push({ t: t, c: t ? hexGrid[p][d] : '#000000' });
       }
       grid.push(line);
@@ -3948,7 +3811,6 @@ function hwpxParseWeek_(s) {
   return null;
 }
 
-/** 헥스 색상 문자열 정규화 (검정/없음은 '#000000', 유채색은 '#RRGGBB' 대문자 반환) */
 function hwpxNormalizeHexColor_(hex) {
   var s = String(hex || '').trim().toUpperCase();
   if (!s || s === 'NONE' || s === '#000' || s === '#000000') return '#000000';
@@ -3960,7 +3822,6 @@ function hwpxNormalizeHexColor_(hex) {
   return '#000000';
 }
 
-/** 범위의 글자색을 '#RRGGBB' 격자로 읽기 (테마 색 등 읽을 수 없는 색은 검정으로 봄) */
 function hwpxFontHexGrid_(rng) {
   var hexCols = rng.getFontColors();
   var objs = null;
@@ -3977,7 +3838,6 @@ function hwpxFontHexGrid_(rng) {
   });
 }
 
-/** hwpx 다시 만들기 판단에 쓰는 설정 요약 (색·학급표명·학교 이름이 바뀌면 새로 만들도록) */
 function hwpxConfigSig_(config) {
   config = config || {};
   return [
@@ -3989,7 +3849,6 @@ function hwpxConfigSig_(config) {
   ].join('#');
 }
 
-/** 기준 charPr을 복제해 지정된 글자 크기(height)와 글자색(textColor)의 charPrIDRef 반환 */
 function hwpxGetOrCreateStyledCharPr_(head, baseId, height, textColor, cache) {
   var baseInfo = head && head.charPr ? head.charPr[baseId] : null;
   if (!baseInfo) return baseId;
@@ -4182,7 +4041,6 @@ function hwpxValidateTemplate_(files, config) {
   if (!t.page2) throw new Error('양식에서 학급별 시간표 표(예: 5-1 시간표 …)를 찾지 못했습니다.');
 }
 
-
 function hwpxFileText_(files, name) {
   for (var i = 0; i < files.length; i++) if (files[i].name === name) return files[i].blob.getDataAsString('UTF-8');
   return null;
@@ -4225,23 +4083,18 @@ function hwpxFillSection_(sectionXml, headerXml, data, config) {
   var sec = hxFirst_(doc, 'hs:sec') || doc;
   var budget = hwpxPageSlack_(sec, t.main);
 
-  // 1) 첫 장 학습 내용 표 + 날짜 + 가정통신 비우기 + 시수계
   var fontNote = hwpxFillMainTable_(t.main, data, head, budget);
   if (fontNote) notes.push(fontNote);
 
-  // 2) 가정통신 옆 작은 시간표: 텍스트 비우기 + B35(요일별 수업 교시) 기준 수업 없는 칸 회색 음영 적용
   if (t.small) {
     hwpxApplySmallTableShade_(t.small, head, data.allowedPeriods || APP_CFG.DEFAULT_PERIODS);
   }
 
-  // 3) 둘째 장 학급별 시간표
   var missing = hwpxFillPage2_(t.page2, data, head, config);
   if (missing.length) notes.push(missing.join(', ') + ' 시간표를 시트에서 찾지 못해 빈칸으로 두었습니다.');
 
-  // 4) 1면 양이 적을 때도 '주간학습안내 / 주간 학급시간표' 제목부터 항상 2면에서 시작하도록 강제 쪽나누기 설정
   hwpxSetPage2Break_(sec, t);
 
-  // 5) 모든 상위 문단(i=0 포함) 및 표의 줄 배치 캐시 제거 (한글에서 열 때 줄 높이·쪽나누기 즉시 반영)
   var tops = hxKids_(sec, 'hp:p');
   tops.forEach(function (p) { hxStrip_(p, 'hp:linesegarray'); });
   hxStrip_(t.main, 'hp:linesegarray');
@@ -4255,11 +4108,6 @@ function hwpxFillSection_(sectionXml, headerXml, data, config) {
   };
 }
 
-/**
- * 1면 가정통신 옆 작은 시간표(t.small)의 셀 내용을 비우고,
- * 양식 내 기존 회색 칸(수요일 6교시)의 <hc:fillBrush> 원본 태그와 borderFillIDRef를 활용해
- * B35 기준 수업이 없는 모든 교시를 회색으로 칠합니다.
- */
 function hwpxApplySmallTableShade_(smallTbl, head, allowedPeriods) {
   var bfMap = {};
   var maxBfId = 0;
@@ -4270,7 +4118,6 @@ function hwpxApplySmallTableShade_(smallTbl, head, allowedPeriods) {
     bfMap[m[1]] = m[0];
   }
 
-  // 1) 작은 시간표 내부에서 기존 회색 칸(수요일 6교시 등)의 borderFillIDRef와 원본 fillBrush XML 추출
   var tplGrayBfId = null;
   var tplWhiteBfId = null;
   var grayBrushXml = '<hc:fillBrush><hc:winBrush faceColor="#CCCCCC" hatchColor="#999999" alpha="0"/></hc:fillBrush>';
@@ -4320,7 +4167,6 @@ function hwpxApplySmallTableShade_(smallTbl, head, allowedPeriods) {
       return baseId;
     }
 
-    // 테두리 모양이 양식의 회색 칸/흰색 칸과 동일하면 해당 ID를 바로 재사용
     var curSig = stripFillAndId(srcXml);
     if (wantGray && tplGrayBfId && curSig === grayBorderSig) {
       bfCache[key] = tplGrayBfId;
@@ -4331,7 +4177,6 @@ function hwpxApplySmallTableShade_(smallTbl, head, allowedPeriods) {
       return tplWhiteBfId;
     }
 
-    // 테두리가 다른 가장자리 셀은 테두리를 유지한 채 원본 <hc:fillBrush> 블록만 삽입/제거
     var newId = String(++maxBfId);
     var clone = srcXml.replace(/(\bid=")\d+(")/, '$1' + newId + '$2');
 
@@ -4362,8 +4207,8 @@ function hwpxApplySmallTableShade_(smallTbl, head, allowedPeriods) {
       var ci = hwpxCellInfo_(tc, smallTbl);
       if (ci.row >= 2 && ci.col >= 1) {
         hwpxSetCellText_(tc, '');
-        var p = ci.row - 2; // 0~5 (1~6교시)
-        var d = ci.col - 1; // 0~4 (월~금)
+        var p = ci.row - 2;
+        var d = ci.col - 1;
         if (p >= 0 && p < 6 && d >= 0 && d < 5) {
           var wantGray = (p >= allowedPeriods[d]);
           var baseBf = hxAttr_(tc, 'borderFillIDRef');
@@ -4374,7 +4219,6 @@ function hwpxApplySmallTableShade_(smallTbl, head, allowedPeriods) {
   });
 }
 
-/** 1면 내용이 적을 때도 2면 제목('주간학습안내 / 주간 학급시간표')부터 항상 2면에서 시작하도록 강제 쪽나누기 설정 */
 function hwpxSetPage2Break_(sec, t) {
   var tops = hxKids_(sec, 'hp:p');
   var mainPIdx = -1, page2PIdx = -1;
@@ -4538,8 +4382,6 @@ function hwpxFillMainTable_(tbl, data, head, slack) {
   var chosen = plan(baseH);
   for (var fh = baseH - 50; chosen.sum > budget && fh >= HWPX_CFG.MIN_FONT; fh -= 50) chosen = plan(fh);
 
-  // 학습 내용 양이 적어 원본 표 높이(oldRegionH)보다 작을 때는 남는 높이를 각 행에 균등 분배하여
-  // 1면 표 전체 높이를 항상 유지(2면 제목이 1면 하단으로 딸려 올라오는 현상 원천 차단)
   if (chosen.sum < oldRegionH && chosen.groups.length > 0) {
     var totalRowsCnt = 0;
     chosen.groups.forEach(function (g) { totalRowsCnt += g.hs.length; });
@@ -4659,8 +4501,6 @@ function hwpxFillPage2_(tbl, data, head, config) {
     return hxKids_(tr, 'hp:tc').map(function (tc) { return { tc: tc, ci: hwpxCellInfo_(tc, tbl) }; });
   });
 
-  // 양식의 과목 칸에서 가장 많이 쓰인 검정 글자 모양을 기준으로 삼고,
-  // 시트 글자색마다 '색만 바꾼 글자 모양'을 만들어 씀 (전담 색, 체육 파랑·빨강 등 모든 과목 공통)
   var blackCnt = {}, anyCnt = {};
   grid.forEach(function (cells) {
     cells.forEach(function (x) {
@@ -4683,7 +4523,7 @@ function hwpxFillPage2_(tbl, data, head, config) {
   var colorFor = function (item) {
     var col = hwpxNormalizeHexColor_(item.c);
     if (col === '#000000' && item.t) {
-      // 시트에서 검정으로 남아 있는 전담 칸은 설정에 정해 둔 전담 색을 씀 (체육은 강당·운동장 색만 따름)
+
       var sp = byLabel[hwpxNorm_(item.t)];
       if (sp && sp.color && !sp.peColorMode && !ttIsSpecialistPe_(sp)) col = hwpxNormalizeHexColor_(sp.color);
     }
@@ -4851,10 +4691,6 @@ function hwpxPreviewText_(data, config) {
   });
   return out.join('\r\n') + '\r\n';
 }
-
-/* ============================================================================
- *  10. XML 파서/직렬화 및 HWPX ZIP 생성기 · 대화상자 UI
- * ============================================================================ */
 
 function hxParse_(s) {
   var root = { n: '#root', a: '', c: [] };
@@ -5047,7 +4883,6 @@ function hwpxCrc32_(bytes) {
   return (crc ^ 0xFFFFFFFF) >>> 0;
 }
 
-/** 알림(notes)이 많을수록 결과 창 높이를 키움 */
 function hwpxDialogHeight_(result) {
   var extra = 0;
   ((result && result.notes) || []).forEach(function (n) {
@@ -5117,28 +4952,20 @@ var HWPX_DIALOG_HTML = [
 
 var HWPX_BLANK_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==';
 
-/** 모든 저장된 설정 및 HWPX 양식·캐시를 완전히 초기화하는 함수 */
 function resetCompleteSystemConfig() {
   var props = PropertiesService.getDocumentProperties();
   props.deleteProperty('WEEKLY_GUIDE_CONFIG_V2');
   props.deleteProperty('WEEKLY_GUIDE_CONFIG_V3');
   props.deleteProperty('WEEKLY_GUIDE_CONFIG_V4');
-  
+
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   ['__hwpx양식', '_hwpx양식', '_hwpx저장'].forEach(function(n) {
     var sh = ss.getSheetByName(n);
     if (sh) ss.deleteSheet(sh);
   });
-  
+
   Logger.log('모든 설정과 양식 캐시가 초기화되었습니다. 사이드바를 다시 열거나 새로고침해 주세요.');
 }
-
-/* ============================================================================
- *  9. 프로그램 새 버전 알림 + 업데이트 도우미 (GitHub 배포 저장소 기준)
- *  - GitHub의 version.json을 읽어 새 버전이 있는지 알려 주고, [업데이트 도우미] 창에서
- *    파일별 [복사] 버튼으로 새 코드를 클립보드에 담아 줌. 선생님은 Apps Script 편집기에 붙여넣기만 하면 됨.
- *  - (구글이 스크립트 스스로 코드를 고치는 것을 기본 프로젝트에서는 막아서, 자동 교체는 쓰지 않음)
- * ============================================================================ */
 
 var APP_VERSION = '2026-11-26.6';
 
@@ -5148,7 +4975,7 @@ var UPDATE_CFG = {
   MANIFEST: 'version.json',
   BTN_FN: 'upCheckAndUpdate',
   OPTIONAL_NOTE: '※ 업데이트는 선택입니다. 지금 사용하는 데 문제가 없거나, Apps Script를 다루기 어려우시면 업데이트하지 않으셔도 됩니다.',
-  FALLBACK_SINCE: '2026-11-26.1',   // version.json에 since가 없는 파일은 첫 배포 때부터 있던 것으로 봄
+  FALLBACK_SINCE: '2026-11-26.1',
   FILE_LABELS: {
     'Code': '메인 코드 (Code.gs)',
     'Grade12Hwpx': '1~2학년 hwpx 코드 (편집기에서 예전 g12 · 저학년 이름의 파일)',
@@ -5157,7 +4984,6 @@ var UPDATE_CFG = {
   }
 };
 
-/** GitHub 원본(raw) 주소. 뒤의 ?t= 는 오래된 캐시를 피하기 위한 값 */
 function upRawUrl_(path) {
   return 'https://raw.githubusercontent.com/' + UPDATE_CFG.REPO + '/' + UPDATE_CFG.BRANCH + '/' +
     encodeURI(path) + '?t=' + new Date().getTime();
@@ -5175,7 +5001,6 @@ function upFetchText_(path) {
   return res.getContentText('UTF-8');
 }
 
-/** '2026-11-26.2' 같은 버전 비교: a가 더 옛날이면 -1, 같으면 0, 더 새것이면 1 */
 function upCompareVersions_(a, b) {
   var pa = String(a || '').split('.'), pb = String(b || '').split('.');
   var da = pa[0] || '', db = pb[0] || '';
@@ -5198,7 +5023,6 @@ function upReadManifest_() {
   return man;
 }
 
-/** 새 버전이 있는지만 확인 (화면 안 띄움) — 도구 창에서도 호출 */
 function upCheckInfo() {
   try {
     var man = upReadManifest_();
@@ -5216,7 +5040,6 @@ function upCheckInfo() {
   }
 }
 
-/** 메뉴·시트 버튼: 새 버전을 확인하고, 있으면 업데이트 도우미 창을 엶 */
 function upCheckAndUpdate() {
   var ui = SpreadsheetApp.getUi();
   var info = upCheckInfo();
@@ -5235,7 +5058,6 @@ function upCheckAndUpdate() {
   upOpenUpdateHelper();
 }
 
-/** 도구 창·메뉴: [업데이트 도우미] 창 열기 (바뀐 내용 + 파일별 복사 버튼) */
 function upOpenUpdateHelper() {
   var man = upReadManifest_();
   var files = man.files.map(function (f) {
@@ -5262,7 +5084,6 @@ function upOpenUpdateHelper() {
   SpreadsheetApp.getUi().showModelessDialog(html, '프로그램 업데이트 도우미');
 }
 
-/** 도우미 창에서 호출: 배포 목록에 있는 파일 한 개의 내용을 GitHub에서 받아 돌려줌 */
 function upGetFileText(path) {
   var man = upReadManifest_();
   var ok = man.files.some(function (f) { return f.path === path; });
@@ -5270,7 +5091,6 @@ function upGetFileText(path) {
   return upFetchText_(path);
 }
 
-/** 메뉴: 프로그램 소개 */
 function showAboutInfo() {
   var ui = SpreadsheetApp.getUi();
   ui.alert('주간학습안내 프로그램',
@@ -5278,12 +5098,10 @@ function showAboutInfo() {
     ui.ButtonSet.OK);
 }
 
-/** 도구 창 맨 아래 버전 표시용 */
 function upGetVersion() {
   return APP_VERSION;
 }
 
-/** 주차 탭 B36의 [시간표 도구 열기] 옆에 [업데이트] 버튼 놓기 (이미 있으면 그대로 둠) */
 function sbEnsureUpdateButton_(sh, force) {
   var has = false;
   sh.getImages().forEach(function (img) {
@@ -5301,7 +5119,6 @@ function sbEnsureUpdateButton_(sh, force) {
   } catch (err) {}
 }
 
-/** [업데이트 도우미] 창 화면 (__STATE__ 자리에 JSON이 들어감) */
 var UPDATE_HELPER_HTML = `<!DOCTYPE html>
 <html><head><base target="_top"><meta charset="utf-8">
 <style>
@@ -5387,7 +5204,6 @@ var UPDATE_HELPER_HTML = `<!DOCTYPE html>
       .upGetFileText(f.path);
   });
 
-  /* 붙여넣은 결과를 확인할 수 있도록, 파일에서 글자가 있는 첫 줄을 보여 줌 */
   function firstLine(text) {
     var lines = String(text).split('\\n');
     for (var k = 0; k < lines.length && k < 40; k++) {
@@ -5417,14 +5233,12 @@ var UPDATE_HELPER_HTML = `<!DOCTYPE html>
   function copyFile(i) {
     var t = TEXTS[i];
     if (t == null) return;
-    /* 1순위: 브라우저 클립보드 API (성공/실패를 정확히 알려 줌) */
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(t).then(function () { markDone(i); }, function () { legacyCopy(i); });
     } else {
       legacyCopy(i);
     }
   }
-  /* 2순위: 예전 방식. 성공이라고 해도 실제로는 안 될 수 있어서, 확인 안내와 수동 칸을 함께 열어 둠 */
   function legacyCopy(i) {
     var t = TEXTS[i], ok = false;
     try {
@@ -5444,7 +5258,6 @@ var UPDATE_HELPER_HTML = `<!DOCTYPE html>
 </script>
 </body></html>`;
 
-/** 시트 위 버튼 그림 (둥근 남색 버튼, 표시 크기의 2배 해상도 PNG를 base64로 담음) */
 var BTN_IMG = {
   INSTALL: [
     'iVBORw0KGgoAAAANSUhEUgAAAQQAAABUCAYAAABk8UlJAAAo/UlEQVR42u1dd5wdVb3/njIzd27blt2EkAIhhBICaiSAIAFpyhML',
