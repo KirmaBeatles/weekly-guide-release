@@ -798,8 +798,9 @@ function ttYearForMonth_(config, month) {
   return (firstMonth && Number(month) < firstMonth) ? y + 1 : y;
 }
 
-function ttCleanConfig_(config) {
+function ttCleanConfig_(config, opts) {
   config = config || {};
+  opts = opts || {};
   var def = getDefaultConfig_();
 
   var grade = Number(config.grade);
@@ -881,7 +882,7 @@ function ttCleanConfig_(config) {
     var labelOk = parent
       ? (labelBase === parent || (parent === '창체' && !!ccWords[labelBase]))
       : (!!currNames[labelBase] || !!ccWords[labelBase]);
-    if (!labelOk) {
+    if (!labelOk && !opts.skipLabelCheck) {
       throw new Error('전담과목 [' + sn + ']의 학급표 입력명 [' + cLabel + ']은 괄호를 뺀 이름(' + labelBase + ')이 ' +
         (parent ? '합산 교과(' + parent + ')와 달라' : '교과 시수표에 없어') + ' 시수 판정이 맞지 않습니다.\n' +
         '예: 체육 시수에 합산하는 보건이면 학급표 입력명을 체육(보)처럼 합산 교과 이름 뒤에 괄호를 붙여 적어 주세요.');
@@ -985,7 +986,8 @@ function saveWeeklyGuideSettings(config) {
     throw new Error('아직 설치 전입니다. 먼저 [설정 저장 및 주간학습안내 탭 설치]를 눌러 주세요.');
   }
   var prev = loadAppConfig_();
-  var cleaned = ttCleanConfig_(config).config;
+
+  var cleaned = ttCleanConfig_(config, { skipLabelCheck: true }).config;
   var diff = ttStructuralDiff_(prev, cleaned);
   if (diff.length) {
     throw new Error(
@@ -1305,7 +1307,7 @@ function installWeeklyGuideSystem(config, overwrite) {
     var rule = ttResolveDailyPeriods_(sh, 2, layout, sisuInfo);
     ttApplyNoClassBackgrounds_(sh, layout, rule.periods, config);
     sbEnsureSidebarButton_(sh);
-    protectAllSheets();
+    protectAllSheets(sh);
 
     ss.setActiveSheet(sh);
     sh.setActiveSelection('A1');
@@ -1539,11 +1541,11 @@ function onSheetChange(e) {
   protectAllSheets();
 }
 
-function protectAllSheets() {
+function protectAllSheets(onlySheet) {
   var ss = SpreadsheetApp.getActive();
   var me = Session.getEffectiveUser();
 
-  ss.getSheets().forEach(function (sheet) {
+  (onlySheet && typeof onlySheet.getSheetId === 'function' ? [onlySheet] : ss.getSheets()).forEach(function (sheet) {
     var cells = sheet.createTextFinder(APP_CFG.JUDGE_MARK).matchFormulaText(true).findAll();
     if (!cells.length) return;
 
@@ -1647,11 +1649,16 @@ function onEdit(e) {
     }
   }
 
-  if (touchedTimetable) {
+  if (touchedTimetable && ttHasShortageBackup_(sheet)) {
     layout.specialists.forEach(function (sb) {
       ttRestoreSpecialistJudgment_(sheet, sb);
     });
   }
+}
+
+function ttHasShortageBackup_(sheet) {
+  var prefix = 'TT_FX_' + sheet.getSheetId() + '_';
+  return PropertiesService.getDocumentProperties().getKeys().some(function (k) { return k.indexOf(prefix) === 0; });
 }
 
 function ttHandleClassCellEdit_(sheet, layout, hit, r, c, newVal, oldVal, config) {
@@ -1813,6 +1820,12 @@ function ttHandleSpecCellEdit_(sheet, layout, hit, r, c, newVal, oldVal, config)
   newClsList.forEach(function (clsNum) {
     var clsBlock = layout.classesByNum[clsNum];
     if (clsBlock) {
+
+      var prevLabel = ttNormalizeSubject_(ttGetLayoutVal_(layout, clsBlock.row + 1 + p, clsBlock.col + 1 + d));
+      var prevMeta = prevLabel && prevLabel !== targetClassText ? maps.byClassLabel[prevLabel] : null;
+      if (prevMeta && ttNorm_(prevMeta.subject) !== specSubj) {
+        ttClearSpecEntryIfMatch_(sheet, layout, ttNorm_(prevMeta.subject), p, d, clsNum, ttSpecFontColorArg_(prevMeta));
+      }
       var targetCell = sheet.getRange(clsBlock.row + 1 + p, clsBlock.col + 1 + d);
       targetCell.setValue(targetClassText);
       targetCell.setFontColor(fontColor);
@@ -1995,7 +2008,8 @@ function autoAssignSpecialistTimetable() {
               }
               specBusy[clsNum][p2][d2] = true;
               if (classValMat[clsNum]) {
-                if (!classGrid[clsNum][p2][d2]) {
+
+                if (!classGrid[clsNum][p2][d2] || !maps.byClassLabel[classGrid[clsNum][p2][d2]]) {
                   classValMat[clsNum][p2][d2] = cLabel;
                   classColorMat[clsNum][p2][d2] = cellColor;
                   classGrid[clsNum][p2][d2] = cLabel;
@@ -3095,7 +3109,7 @@ function addNextWeekTab() {
     var dstRule = ttResolveDailyPeriods_(dst, hr, layout, dstSisu);
     ttApplyNoClassBackgrounds_(dst, layout, dstRule.periods, config);
 
-    protectAllSheets();
+    protectAllSheets(dst);
     sbEnsureSidebarButton_(dst);
     SpreadsheetApp.flush();
     ss.toast('\'' + nextName + '\' 탭을 생성했습니다. ([시간표 도구 열기] 버튼이 안 보이면 새로고침(F5))', '다음주 추가', 7);
@@ -3927,10 +3941,24 @@ function hwpxReadWeek_(sheet, config) {
   var schedRule = ttResolveDailyPeriods_(sheet, hr, layout, sisuInfo);
 
   var classes = {};
+  var cAll = null;
+  if (layout.classes.length) {
+    var r0 = Infinity, c0 = Infinity, r1 = 0, c1 = 0;
+    layout.classes.forEach(function (cb) {
+      r0 = Math.min(r0, cb.row + 1); c0 = Math.min(c0, cb.col + 1);
+      r1 = Math.max(r1, cb.row + 6); c1 = Math.max(c1, cb.col + 5);
+    });
+    var allRng = sheet.getRange(r0, c0, r1 - r0 + 1, c1 - c0 + 1);
+    cAll = { r0: r0, c0: c0, vals: allRng.getDisplayValues(), hex: hwpxFontHexGrid_(allRng) };
+  }
+  var cut = function (m, cb) {
+    var out = [];
+    for (var i = 0; i < 6; i++) out.push(m[cb.row + 1 - cAll.r0 + i].slice(cb.col + 1 - cAll.c0, cb.col + 1 - cAll.c0 + 5));
+    return out;
+  };
   layout.classes.forEach(function (cb) {
-    var gridRng = sheet.getRange(cb.row + 1, cb.col + 1, 6, 5);
-    var vals = gridRng.getDisplayValues();
-    var hexGrid = hwpxFontHexGrid_(gridRng);
+    var vals = cut(cAll.vals, cb);
+    var hexGrid = cut(cAll.hex, cb);
     var grid = [];
     for (var p = 0; p < 6; p++) {
       var line = [];
@@ -4060,7 +4088,8 @@ function hwpxGetOrCreateStyledCharPr_(head, baseId, height, textColor, cache) {
 function hwpxGetOrBuild_(ss, sheet, tpl, config) {
   var data = hwpxReadWeek_(sheet, config);
   var gradeNum = Number(config.grade) || 5;
-  var hash = hwpxMd5_(JSON.stringify([HWPX_CFG.VERSION, tpl.hash, sheet.getName(), gradeNum, hwpxConfigSig_(config), data]));
+
+  var hash = hwpxMd5_(JSON.stringify([HWPX_CFG.VERSION, APP_VERSION, tpl.hash, sheet.getName(), gradeNum, hwpxConfigSig_(config), data]));
   var tz = ss.getSpreadsheetTimeZone() || 'Asia/Seoul';
   var lock = LockService.getDocumentLock();
   ttWaitLock_(lock);
@@ -4649,9 +4678,8 @@ function hwpxFillMainTable_(tbl, data, head, slack) {
 
 function hwpxClearHomeNote_(tr, tbl) {
   if (!tr) return;
-  hxKids_(tr, 'hp:tc').forEach(function (tc) {
-    var ci = hwpxCellInfo_(tc, tbl);
-    if (ci.col === 0) return;
+  hxKids_(tr, 'hp:tc').forEach(function (tc, idx) {
+    if (idx === 0) return;
     if (hxFindAll_(tc, 'hp:tbl').length) return;
     hwpxSetCellText_(tc, '');
   });
@@ -5157,7 +5185,7 @@ function resetCompleteSystemConfig() {
   Logger.log('모든 설정과 양식 캐시가 초기화되었습니다. 사이드바를 다시 열거나 새로고침해 주세요.');
 }
 
-var APP_VERSION = '2026-12-06.5';
+var APP_VERSION = '2026-12-06.6';
 
 var UPDATE_CFG = {
   REPO: 'KirmaBeatles/weekly-guide-release',
@@ -5945,7 +5973,7 @@ var BTN_IMG = {
   ].join('')
 };
 
-var G12_HWPX_VER = '2026-12-06.g12-11';
+var G12_HWPX_VER = '2026-12-06.g12-12';
 
 function hwpxValidateTemplateGrade12_(files) {
   var sec = hwpxFileText_(files, 'Contents/section0.xml');
@@ -5967,7 +5995,8 @@ function hwpxGetOrBuildGrade12Zip_(ss, sheet, tpl, config) {
   var data = hwpxReadWeekGrade12_(sheet, config);
   var gradeNum = Number(config.grade) || 2;
   var classCount = Number(config.classCount) || 7;
-  var hash = hwpxMd5_(JSON.stringify([G12_HWPX_VER, tpl.hash, sheet.getName(), gradeNum, classCount, hwpxConfigSig_(config), data]));
+
+  var hash = hwpxMd5_(JSON.stringify([G12_HWPX_VER, APP_VERSION, tpl.hash, sheet.getName(), gradeNum, classCount, hwpxConfigSig_(config), data]));
   var tz = ss.getSpreadsheetTimeZone() || 'Asia/Seoul';
 
   var lock = LockService.getDocumentLock();
@@ -6856,4 +6885,4 @@ function hwpxFillPage3Grade12_(extTables, data, head, config) {
   });
 }
 
-var G12_BUNDLED_VER = '2026-12-06.g12-11';
+var G12_BUNDLED_VER = '2026-12-06.g12-12';
