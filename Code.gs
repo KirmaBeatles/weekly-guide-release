@@ -1548,7 +1548,7 @@ function onEdit(e) {
   var r2 = r1 + numR - 1;
   var c2 = c1 + numC - 1;
 
-  if (c2 < 6 && !(c1 <= 2 && c2 >= 2)) return;
+  if (c2 < 6 && !(c1 <= 2 && c2 >= 2 && r1 <= ttGetB35Row_(8) && r2 >= ttGetB35Row_(1))) return;
 
   var hr = ttHeaderRow_(sheet);
   if (hr < 0) return;
@@ -3024,7 +3024,7 @@ function addNextWeekTab() {
       }
     }
 
-    dst.getRange(hr + 1, 2, Math.max(1, 33 - hr), 4).clearContent();
+    dst.getRange(hr + 1, 2, Math.max(1, ttLearningLastRow_(hr) - hr), 4).clearContent();
     designSisuBox_(dst);
 
     var dstSisu = ttReadSisuInfo_(dst, hr);
@@ -3067,7 +3067,9 @@ function sbRunAction(action, param) {
       applyNoClassBackgroundsHere();
       break;
     case 'sisuBox':
-      designSisuBox_(SpreadsheetApp.getActiveSheet());
+      if (!designSisuBox_(SpreadsheetApp.getActiveSheet())) {
+        throw new Error('주차 탭(과목·학습내용 제목이 있는 탭)을 연 상태에서 실행해 주세요.');
+      }
       break;
     case 'applyPeGrid':
       return applyPeGridToActiveSheet(param);
@@ -3492,8 +3494,17 @@ function ttGetB35Row_(hr) {
   return 35 + ((hr > 0 ? hr : 2) - 2);
 }
 
+function ttLearningLastRow_(hr) {
+  return ttGetB35Row_(hr) - 2;
+}
+
+function ttButtonRow_(sh) {
+  return ttGetB35Row_(ttHeaderRow_(sh)) + 1;
+}
+
 function designSisuBox_(sh) {
   var hr = ttHeaderRow_(sh);
+  if (hr < 0) return false;
   var row = ttGetB35Row_(hr);
   if (row > sh.getMaxRows()) return false;
   var aCell = sh.getRange(row, 1), bCell = sh.getRange(row, 2), cCell = sh.getRange(row, 3);
@@ -3593,7 +3604,7 @@ function sbEnsureSidebarButton_(sh, force) {
   });
   if (hasNew) return;
   try {
-    var img = sh.insertImage(sbButtonBlob_('open'), 2, 36, 6, 2);
+    var img = sh.insertImage(sbButtonBlob_('open'), 2, ttButtonRow_(sh), 6, 2);
     img.setWidth(APP_CFG.BTN_W).setHeight(APP_CFG.BTN_H).assignScript(APP_CFG.OPEN_FN);
     try { img.setAltTextTitle(APP_CFG.OPEN_TITLE); img.setAltTextDescription(APP_CFG.BTN_MARK); } catch (e4) {}
   } catch (err) {}
@@ -4057,10 +4068,7 @@ function hwpxValidateTemplate_(files, config) {
     var names = hxKids_(rows[i], 'hp:tc').map(function (tc) { return hwpxNorm_(hwpxCellText_(tc)); });
     if (names.indexOf('과목') >= 0 && names.indexOf('학습내용') >= 0) hIdx = i;
   }
-  for (var j = hIdx + 1; hIdx >= 0 && j < rows.length; j++) {
-    var first = hxKids_(rows[j], 'hp:tc')[0];
-    if (first && hwpxIsNoticeLabel_(hwpxCellText_(first))) { gIdx = j; break; }
-  }
+  gIdx = hwpxFindNoticeRow_(rows, hIdx, t.main);
   if (hIdx < 0) throw new Error('양식의 학습 내용 표에서 "과목"·"학습 내용" 제목 줄을 찾지 못했습니다.');
   if (gIdx < 0) {
     throw new Error('양식의 학습 내용 표 아래쪽에서 "가정통신" 줄을 찾지 못했습니다.\n' +
@@ -4069,7 +4077,20 @@ function hwpxValidateTemplate_(files, config) {
 }
 
 function hwpxIsNoticeLabel_(text) {
-  return /^(가정통신|알림사항|안내사항|전달사항)/.test(hwpxNorm_(text));
+  var t = hwpxNorm_(text).replace(/^[^0-9A-Za-z가-힣]+/, '');
+  return /^(가정통신|알림사항|안내사항|전달사항)/.test(t);
+}
+
+function hwpxFindNoticeRow_(rows, hIdx, tbl) {
+  if (hIdx < 0) return -1;
+  var headFirst = hxKids_(rows[hIdx], 'hp:tc')[0];
+  var leftCol = headFirst ? hwpxCellInfo_(headFirst, tbl).col : 0;
+  for (var j = hIdx + 1; j < rows.length; j++) {
+    var first = hxKids_(rows[j], 'hp:tc')[0];
+    if (!first || hwpxCellInfo_(first, tbl).col !== leftCol) continue;
+    if (hwpxIsNoticeLabel_(hwpxCellText_(first))) return j;
+  }
+  return -1;
 }
 
 function hwpxFileText_(files, name) {
@@ -4330,11 +4351,7 @@ function hwpxFillMainTable_(tbl, data, head, slack) {
       break;
     }
   }
-  var gIdx = -1;
-  for (var j = hIdx + 1; j < rows.length; j++) {
-    var first = hxKids_(rows[j], 'hp:tc')[0];
-    if (first && hwpxIsNoticeLabel_(hwpxCellText_(first))) { gIdx = j; break; }
-  }
+  var gIdx = hwpxFindNoticeRow_(rows, hIdx, tbl);
   if (hIdx < 0 || gIdx < 0) throw new Error('양식의 학습 내용 표 모양이 예상과 다릅니다.');
 
   var dt = data.date;
@@ -4998,7 +5015,7 @@ function resetCompleteSystemConfig() {
   Logger.log('모든 설정과 양식 캐시가 초기화되었습니다. 사이드바를 다시 열거나 새로고침해 주세요.');
 }
 
-var APP_VERSION = '2026-12-06.2';
+var APP_VERSION = '2026-12-06.3';
 
 var UPDATE_CFG = {
   REPO: 'KirmaBeatles/weekly-guide-release',
@@ -5155,7 +5172,7 @@ function sbEnsureUpdateButton_(sh, force) {
   });
   if (has) return;
   try {
-    var img2 = sh.insertImage(sbButtonBlob_('update'), 2, 36, APP_CFG.BTN_W + 16, 2);
+    var img2 = sh.insertImage(sbButtonBlob_('update'), 2, ttButtonRow_(sh), APP_CFG.BTN_W + 16, 2);
     img2.setWidth(130).setHeight(APP_CFG.BTN_H).assignScript(UPDATE_CFG.BTN_FN);
     try { img2.setAltTextTitle('업데이트'); img2.setAltTextDescription(APP_CFG.BTN_MARK); } catch (e3) {}
   } catch (err) {}
@@ -5786,7 +5803,7 @@ var BTN_IMG = {
   ].join('')
 };
 
-var G12_HWPX_VER = '2026-12-06.g12-8';
+var G12_HWPX_VER = '2026-12-06.g12-9';
 
 function hwpxValidateTemplateGrade12_(files) {
   var sec = hwpxFileText_(files, 'Contents/section0.xml');
@@ -5968,15 +5985,20 @@ function hwpxReadWeekGrade12_(sheet, config) {
   var layout = ttScanLayout_(sheet, hr, config);
   var classes = {};
   var classColors = {};
+
   var sixthPeriod = {};
-  var dayNames = ['월', '화', '수', '목', '금'];
+  var b35Raw = String(cell(ttGetB35Row_(hr), 2)).trim();
+  var b35Digits = /^\d{5}$/.test(b35Raw) ? b35Raw.split('').map(Number) : null;
+  var sixExWords = String((config && config.excludeKeywords) || '방학,휴업,휴일').split(',').map(hwpxNorm_).filter(Boolean);
+  var sixExRe = new RegExp('^(' + (sixExWords.length ? sixExWords.map(ttRegexEscape_).join('|') : '휴일') + ')$');
   layout.classes.forEach(function (cb) {
-    if (cb.row + 6 <= sheet.getMaxRows()) {
-      var six = sheet.getRange(cb.row + 6, cb.col + 1, 1, 5).getDisplayValues()[0];
-      var days = [];
-      for (var sd = 0; sd < 5; sd++) if (String(six[sd] || '').trim()) days.push(dayNames[sd]);
-      if (days.length) sixthPeriod[cb.cls] = days;
+    var days = [];
+    for (var sd = 0; sd < 5; sd++) {
+      if (b35Digits && b35Digits[sd] < 6) continue;
+      var t6 = hwpxNorm_(cell(cb.row + 6, cb.col + 1 + sd)).replace(/\([^)]*\)/g, '');
+      if (t6 && !sixExRe.test(t6)) days.push(APP_CFG.DAYS[sd]);
     }
+    if (days.length) sixthPeriod[cb.cls] = days;
     var rng = sheet.getRange(cb.row + 1, cb.col + 1, 5, 5);
     var vals = rng.getDisplayValues();
     var fCols = hwpxFontHexGrid_(rng);
@@ -6679,4 +6701,4 @@ function hwpxFillPage3Grade12_(extTables, data, head, config) {
   });
 }
 
-var G12_BUNDLED_VER = '2026-12-06.g12-8';
+var G12_BUNDLED_VER = '2026-12-06.g12-9';
