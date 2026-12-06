@@ -947,7 +947,9 @@
         ? `<span class="badge badge-ok">일치 (${gd.b35Sum}시간)</span>`
         : (gd.b35Status === '불일치'
           ? `<span class="badge badge-ng">불일치 (${gd.b35Sum}/${gd.sisuTotal})</span>`
-          : `<span class="badge badge-warn">미입력</span>`);
+          : (gd.b35Status === '확인필요'
+            ? `<span class="badge badge-ng">5자리로 적어 주세요</span>`
+            : `<span class="badge badge-warn">미입력</span>`));
 
       const specChips = hasSpecs
         ? (gd.specialists || []).map(sp =>
@@ -999,19 +1001,19 @@
             <td>
               <input type="text" class="subj-input ${subEmpty}" placeholder="과목명"
                      value="${escapeHtml_(c.subject)}"
-                     onchange="updateCurriculumField(${idx}, 'subject', this.value)">
+                     onchange="updateCurriculumField(${idx}, 'subject', this.value, this)">
             </td>
             <td>
               <input type="number" class="num-input" min="0" value="${c.standard}"
-                     onchange="updateCurriculumField(${idx}, 'standard', this.value)">
+                     onchange="updateCurriculumField(${idx}, 'standard', this.value, this)">
             </td>
             <td>
               <input type="number" class="num-input" min="0" value="${c.prevCum}"
-                     onchange="updateCurriculumField(${idx}, 'prevCum', this.value)">
+                     onchange="updateCurriculumField(${idx}, 'prevCum', this.value, this)">
             </td>
             <td>
               <input type="number" class="num-input" min="0" value="${c.actual}"
-                     onchange="updateCurriculumField(${idx}, 'actual', this.value)">
+                     onchange="updateCurriculumField(${idx}, 'actual', this.value, this)">
             </td>
             <td>
               <input type="checkbox" ${c.isConsecutive ? 'checked' : ''}
@@ -1163,10 +1165,7 @@
       const next = cur === 1 ? 2 : (cur === 2 ? 0 : 1);
       grid[p][d] = next;
       syncSpecialistMetaFromSlotGrid_(sp);
-
-      const mount = document.getElementById('spSlotGridMount_' + spIdx);
-      if (mount) mount.innerHTML = renderSpecialistSlotGridHtml_(sp, spIdx);
-      else renderSetupForm();
+      rerenderSpecialistSlotGrid_(spIdx);
     }
 
     function setAllSpecialistSlots(spIdx, val) {
@@ -1174,7 +1173,7 @@
       if (!sp) return;
       sp.slotGrid = Array.from({ length: 6 }, () => [val, val, val, val, val]);
       syncSpecialistMetaFromSlotGrid_(sp);
-      renderSetupForm();
+      rerenderSpecialistSlotGrid_(spIdx);
     }
 
     function onChangeSpecialistPeriodRule(spIdx, rule) {
@@ -1193,7 +1192,7 @@
         }
       }
       syncSpecialistMetaFromSlotGrid_(sp);
-      renderSetupForm();
+      rerenderSpecialistSlotGrid_(spIdx);
     }
 
     function pickUniqueColorClient_(excludeIdx, subjectName) {
@@ -1310,15 +1309,32 @@
       renderSetupForm();
     }
 
-    function updateCurriculumField(idx, field, val) {
+    function updateCurriculumField(idx, field, val, el) {
+      const row = APP_STATE.config.curriculum[idx];
+      if (!row) return;
       if (field === 'subject') {
         const clean = String(val || '').trim();
-        APP_STATE.config.curriculum[idx].subject = clean;
-        if (clean === '미술') APP_STATE.config.curriculum[idx].isConsecutive = true;
+        row.subject = clean;
+        if (el) el.classList.toggle('input-err', !clean);
+        if (clean === '미술') {
+          row.isConsecutive = true;
+          const tr = el && el.closest('tr');
+          const chk = tr && tr.querySelector('input[type="checkbox"]');
+          if (chk) chk.checked = true;
+        }
       } else {
-        APP_STATE.config.curriculum[idx][field] = val === '' ? '' : Math.max(0, Number(val));
+        const num = val === '' ? '' : Math.max(0, Number(val) || 0);
+        row[field] = num;
+        if (el && String(el.value) !== String(num)) el.value = num;
       }
-      renderSetupForm();
+      if (!el) renderSetupForm();
+    }
+
+    function rerenderSpecialistSlotGrid_(spIdx) {
+      const sp = APP_STATE.config.specialists[spIdx];
+      const mount = document.getElementById('spSlotGridMount_' + spIdx);
+      if (sp && mount) mount.innerHTML = renderSpecialistSlotGridHtml_(sp, spIdx);
+      else renderSetupForm();
     }
 
     function addCurriculumRow() {

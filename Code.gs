@@ -296,6 +296,7 @@ function mnManualSections_() {
           '• 같은 주차 탭이 이미 있으면 새 빈 탭으로 바꿀지 먼저 물어봅니다.'],
         ['설정만 바꾸기', '[설정만 저장]',
           '• 글자색, 배정 조건(요일·교시 표, 일일 차시, 연강), 점심시간, 체육 기본 장소, 학교 이름은 탭을 새로 만들지 않고 바꿀 수 있습니다.\n' +
+          '• 바꾼 글자색은 앞으로 새로 배치·입력하는 칸부터 적용됩니다. 이미 칠해진 칸의 색은 그대로입니다.\n' +
           '• 학년, 학급 수, 과목·전담 구성, 판정 낱말은 이미 만든 탭의 표와 수식에 들어 있어서, 바꾸려면 새 탭을 설치해야 합니다.']
       ]
     },
@@ -406,7 +407,7 @@ function mnManualSections_() {
           '• 아니요. 업데이트는 선택입니다. 지금 사용하는 데 문제가 없거나, Apps Script를 다루기 어려우시면 업데이트하지 않으셔도 됩니다.\n' +
           '• 새 버전은 오류를 고치거나 기능을 더한 것이라, 필요하다고 느낄 때만 하시면 됩니다.'],
         ['처음 한 번', '[업데이트]를 처음 누를 때',
-          '• 외부 연결(GitHub에서 새 버전 확인) 권한 승인 창이 한 번 뜹니다. 승인해 주세요.\n' +
+          '• 업데이트 기능이 없던 예전 버전에서 바꾼 경우, 외부 연결(GitHub에서 새 버전 확인) 권한 승인 창이 한 번 뜹니다. 승인해 주세요. (처음부터 새 버전으로 설치했다면 설치 때 이미 승인했습니다.)\n' +
           '• 새 버전 확인과 복사만 자동이고, 코드를 바꾸는 붙여넣기는 선생님이 직접 합니다. (구글이 스크립트가 스스로 코드를 고치는 것을 막아 두었기 때문입니다.)']
       ]
     }
@@ -790,7 +791,7 @@ function sbBuildGuideData_(sh, config) {
     classes: classNums,
     b35: b35Info.hasB35 ? b35Info.digits.join('') : '미입력',
     b35Row: b35Info.b35Row || 35,
-    b35Status: !b35Info.hasB35 ? '미입력' : (b35Info.isMatch ? '일치' : '불일치'),
+    b35Status: !b35Info.hasB35 ? (b35Info.invalid ? '확인필요' : '미입력') : (b35Info.isMatch ? '일치' : '불일치'),
     b35Sum: b35Info.b35Sum || 0,
     sisuTotal: b35Info.sisuTotal || 0,
     changche: changcheDetail.counts,
@@ -1026,6 +1027,7 @@ function applyNoClassBackgroundsHere() {
   if (hr < 0) throw new Error('주간학습안내 탭에서 실행해 주세요.');
   var layout = ttScanLayout_(sh, hr, config);
   var rule = ttResolveDailyPeriods_(sh, hr, layout, ttReadSisuInfo_(sh, hr));
+  if (rule.b35Invalid) throw new Error(ttB35InvalidMsg_(rule));
   ttApplyNoClassBackgrounds_(sh, layout, rule.periods, config);
   ss.toast('수업이 없는 교시를 회색으로 칠했습니다.', '수업 없는 칸', 4);
 }
@@ -1396,6 +1398,7 @@ function applyPeGridToActiveSheet(peGrid) {
 
   var sisuInfo = ttReadSisuInfo_(sh, hr);
   var rule = ttResolveDailyPeriods_(sh, hr, layout, sisuInfo);
+  if (rule.b35Invalid) throw new Error(ttB35InvalidMsg_(rule));
   var allowedPeriods = rule.periods;
   var hexMatrix = peGridToHexMatrix_(peGrid);
 
@@ -1615,8 +1618,10 @@ function onEdit(e) {
     ttEvaluateB35AndMarkC35_(sheet, hr, sisuInfo);
     if (touchesB35) {
       var b35Layout = ttScanLayout_(sheet, hr, config);
-      if (b35Layout.classes.length || b35Layout.specialists.length) {
-        var rule = ttResolveDailyPeriods_(sheet, hr, b35Layout, sisuInfo);
+      var rule = (b35Layout.classes.length || b35Layout.specialists.length)
+        ? ttResolveDailyPeriods_(sheet, hr, b35Layout, sisuInfo) : null;
+
+      if (rule && !rule.b35Invalid) {
 
         var clr = ttApplyNoClassBackgrounds_(sheet, b35Layout, rule.periods, config, rule.hasB35);
         if (clr && (clr.cls || clr.spec)) {
@@ -1881,6 +1886,7 @@ function autoAssignSpecialistTimetable() {
   var auxSisuMap = ttReadAuxSpecialistSisu_(sheet, hr);
 
   var schedRule = ttResolveDailyPeriods_(sheet, hr, layout, sisuInfo);
+  if (schedRule.b35Invalid) throw new Error(ttB35InvalidMsg_(schedRule));
   ttApplyNoClassBackgrounds_(sheet, layout, schedRule.periods, config);
 
   if (schedRule.hasB35 && !schedRule.isMatch) {
@@ -1919,6 +1925,7 @@ function autoAssignSpecialistTimetable() {
   });
 
   var specBlockCache = {};
+  var preSubjBySlot = {};
   (config.specialists || []).forEach(function (sp) {
     var s = ttNorm_(sp.subject);
     var cLabel = ttNorm_(sp.classLabel) || s;
@@ -1936,12 +1943,28 @@ function autoAssignSpecialistTimetable() {
           preList.forEach(function (clsNum) {
             if (validSpecByClassSlot[clsNum] && p < allowedPeriods[d]) {
               validSpecByClassSlot[clsNum][p][d] = cLabel;
+              var slotKey = clsNum + '|' + p + '|' + d;
+              var subjList = preSubjBySlot[slotKey] || (preSubjBySlot[slotKey] = []);
+              if (subjList.indexOf(s) < 0) subjList.push(s);
             }
           });
         }
       }
     });
   });
+
+  var preOverlapMsgs = [];
+  Object.keys(preSubjBySlot).forEach(function (k) {
+    var subjList = preSubjBySlot[k];
+    if (subjList.length < 2) return;
+    var parts = k.split('|');
+    preOverlapMsgs.push(layout.gradePrefix + parts[0] + ' ' + APP_CFG.DAYS[+parts[2]] + '요일 ' + (+parts[1] + 1) + '교시 (' + subjList.join(', ') + ')');
+  });
+  if (preOverlapMsgs.length) {
+    preOverlapMsgs.sort();
+    throw new Error('같은 반이 같은 시간에 두 전담표에 미리 적혀 있습니다.\n• ' + preOverlapMsgs.join('\n• ') +
+      '\n\n한쪽 전담표에서 그 반을 지운 뒤 다시 실행해 주세요.');
+  }
 
   layout.classes.forEach(function (cb) {
     classGrid[cb.cls] = [];
@@ -2698,6 +2721,7 @@ function ttRunClassTimetableAssign_(targetCls) {
   var auxSisuMap = ttReadAuxSpecialistSisu_(sheet, hr);
 
   var schedRule = ttResolveDailyPeriods_(sheet, hr, layout, sisuInfo);
+  if (schedRule.b35Invalid) throw new Error(ttB35InvalidMsg_(schedRule));
   if (schedRule.hasB35 && !schedRule.isMatch) {
     throw new Error('B' + schedRule.b35Row + ' 수업시수 합계와 실시 합계가 일치하지 않습니다.');
   }
@@ -3148,7 +3172,7 @@ function addNextWeekTab() {
 
     var dstSisu = ttReadSisuInfo_(dst, hr);
     var dstRule = ttResolveDailyPeriods_(dst, hr, layout, dstSisu);
-    ttApplyNoClassBackgrounds_(dst, layout, dstRule.periods, config);
+    if (!dstRule.b35Invalid) ttApplyNoClassBackgrounds_(dst, layout, dstRule.periods, config);
 
     protectAllSheets(dst);
     sbEnsureSidebarButton_(dst);
@@ -3580,10 +3604,10 @@ function ttNormalizeSubject_(s) {
   return ttNorm_(s).replace(TT_COVER_TAG_RE, '');
 }
 
-var TT_COVER_TAG_RE = /[(（]\d{1,2}반?[)）]$/;
+var TT_COVER_TAG_RE = /\(\d{1,2}반?\)$/;
 
 function ttStripCoverTag_(s) {
-  return String(s == null ? '' : s).replace(/\s*[(（]\s*\d{1,2}\s*반?\s*[)）]\s*$/, '');
+  return String(s == null ? '' : s).replace(/\s*\(\s*\d{1,2}\s*반?\s*\)\s*$/, '');
 }
 
 function ttNorm_(s) {
@@ -3729,7 +3753,16 @@ function ttEvaluateB35AndMarkC35_(sheet, hr, preloadedSisuInfo) {
   if (/^\d{1,4}$/.test(raw) && typeof bCell.getValue() === 'number') {
     raw = ('00000' + raw).slice(-5);
   }
-  if (!/^\d{5}$/.test(raw)) return { hasB35: false, b35Row: bRow };
+  if (!/^\d{5}$/.test(raw)) {
+
+    var badMark = raw ? '확인필요' : '미입력';
+    if (String(cCell.getDisplayValue() || '').trim() !== badMark) {
+      cCell.setValue(badMark)
+        .setFontColor(raw ? APP_CFG.COLORS.MISMATCH_RED : '#80868b')
+        .setFontWeight('bold');
+    }
+    return { hasB35: false, invalid: !!raw, raw: raw, b35Row: bRow };
+  }
   var digits = raw.split('').map(function (ch) { return parseInt(ch, 10); });
   var b35Sum = digits.reduce(function (a, b) { return a + b; }, 0);
   var sisuInfo = preloadedSisuInfo || ttReadSisuInfo_(sheet, hr);
@@ -3744,12 +3777,18 @@ function ttEvaluateB35AndMarkC35_(sheet, hr, preloadedSisuInfo) {
   return { hasB35: true, b35Row: bRow, digits: digits, b35Sum: b35Sum, sisuTotal: sisuTotal, isMatch: isMatch };
 }
 
+function ttB35InvalidMsg_(rule) {
+  return 'B' + rule.b35Row + ' 수업시수가 "' + (rule.b35Raw || rule.raw || '') + '"입니다. 월~금 수업 교시 수를 5자리 숫자로 적어 주세요. (예: 66566)';
+}
+
 function ttResolveDailyPeriods_(sheet, hr, layout, sisuInfo) {
   var b35Res = ttEvaluateB35AndMarkC35_(sheet, hr, sisuInfo);
   var periods = b35Res.hasB35 ? b35Res.digits.slice() : APP_CFG.DEFAULT_PERIODS.slice();
   return {
     periods: periods,
     hasB35: b35Res.hasB35,
+    b35Invalid: !!b35Res.invalid,
+    b35Raw: b35Res.raw || '',
     b35Row: b35Res.b35Row,
     b35Sum: b35Res.b35Sum || 0,
     sisuTotal: b35Res.sisuTotal || 0,
@@ -3878,7 +3917,9 @@ function resetHwpxTemplate() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   [HWPX_CFG.TEMPLATE_SHEET, HWPX_CFG.CACHE_SHEET].forEach(function (n) {
     var sh = ss.getSheetByName(n);
-    if (sh) ss.deleteSheet(sh);
+    if (!sh) return;
+    if (n === HWPX_CFG.TEMPLATE_SHEET) hwpxOpenTemplateSheet_(sh);
+    ss.deleteSheet(sh);
   });
 }
 
@@ -3936,6 +3977,7 @@ function hwpxCheckJudgments_(sheet, config) {
 
   if (hr > 0) {
     var b35 = ttEvaluateB35AndMarkC35_(sheet, hr, null);
+    if (b35.invalid) bad.push('• ' + ttB35InvalidMsg_({ b35Row: b35.b35Row, b35Raw: b35.raw }));
     if (b35.hasB35 && !b35.isMatch) {
       bad.push('• 수업시수(B' + b35.b35Row + ') 합계 ' + b35.b35Sum + '시간 ≠ 실시 합계 ' + b35.sisuTotal + '시간');
     }
@@ -4195,12 +4237,22 @@ function hwpxGetSheet_(ss, name, protect) {
   sh = ss.insertSheet(name, ss.getSheets().length);
   sh.hideSheet();
   if (protect) {
-    var p = sh.protect().setDescription('hwpx 양식 (스크립트용)');
-    p.addEditor(Session.getEffectiveUser());
-    p.removeEditors(p.getEditors());
-    if (p.canDomainEdit()) p.setDomainEdit(false);
+
+    sh.protect().setDescription('hwpx 양식 (스크립트용)').setWarningOnly(true);
   }
   return sh;
+}
+
+function hwpxOpenTemplateSheet_(sh) {
+  var ps = sh.getProtections(SpreadsheetApp.ProtectionType.SHEET);
+  for (var i = 0; i < ps.length; i++) {
+    if (ps[i].isWarningOnly()) continue;
+    if (!ps[i].canEdit()) {
+      throw new Error('hwpx 양식은 처음 등록한 선생님이나 파일 주인만 바꿀 수 있게 잠겨 있습니다.\n' +
+        '그 선생님이 [hwpx 양식 다시 등록하기]를 한 번 하면, 그 뒤로는 누구나 바꿀 수 있습니다.');
+    }
+    try { ps[i].setWarningOnly(true); } catch (e) {}
+  }
 }
 
 function hwpxChunks_(b64) {
@@ -4256,6 +4308,7 @@ function hwpxSaveTemplate_(ss, b64) {
   ttWaitLock_(lock);
   try {
     var sh = hwpxGetSheet_(ss, HWPX_CFG.TEMPLATE_SHEET, true);
+    hwpxOpenTemplateSheet_(sh);
     sh.clearContents();
     var chunks = hwpxChunks_(b64);
     if (sh.getMaxRows() < chunks.length + 1) sh.insertRowsAfter(sh.getMaxRows(), chunks.length + 1 - sh.getMaxRows());
@@ -4527,6 +4580,26 @@ function hwpxSetPage2Break_(sec, t) {
       hxSetAttr_(tops[j], 'pageBreak', '0');
     }
   }
+
+  var drop = [];
+  for (var e = mainPIdx + 1; e < breakIdx; e++) {
+    if (hwpxIsBlankPara_(tops[e])) drop.push(tops[e]);
+  }
+  if (drop.length) sec.c = sec.c.filter(function (x) { return drop.indexOf(x) < 0; });
+}
+
+function hwpxIsBlankPara_(p) {
+  if (!p || p.n !== 'hp:p') return false;
+  return (p.c || []).every(function (x) {
+    if (typeof x === 'string') return !x.trim();
+    if (!x) return true;
+    if (x.n === 'hp:linesegarray') return true;
+    if (x.n !== 'hp:run') return false;
+    return (x.c || []).every(function (y) {
+      if (typeof y === 'string') return !y.trim();
+      return !!y && y.n === 'hp:t' && !hxText_(y).trim() && (y.c || []).every(function (z) { return typeof z === 'string'; });
+    });
+  });
 }
 
 function hwpxFindTables_(doc) {
@@ -5251,7 +5324,7 @@ function resetCompleteSystemConfig() {
   Logger.log('모든 설정과 양식 캐시가 초기화되었습니다. 사이드바를 다시 열거나 새로고침해 주세요.');
 }
 
-var APP_VERSION = '2026-12-06.8';
+var APP_VERSION = '2026-12-06.9';
 
 var UPDATE_CFG = {
   REPO: 'KirmaBeatles/weekly-guide-release',
