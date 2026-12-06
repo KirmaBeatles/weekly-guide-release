@@ -382,6 +382,8 @@ function mnManualSections_() {
         ['도구 창이\n사라졌어요', '', '• [시간표 도구 열기] 버튼이나 메뉴로 다시 엽니다. 다른 주차 탭으로 옮기면 도구 창 맨 위 목록도 따라 바뀝니다.'],
         ['잘못 배치했거나\n지웠어요', '', '• [파일] → [버전 기록] → [버전 기록 보기]에서 이전 시점으로 되돌립니다. 방금 한 일이면 Ctrl+Z로 되돌아가기도 합니다.'],
         ['전담 배치가\n안 돼요', '', '• B35 합계와 실시 합계가 같은지, 회색(수업 없는) 칸에 전담이 적혀 있지 않은지, 미리 적어 둔 시수가 주당 시수를 넘지 않는지 확인합니다.'],
+        ['행을 넣었더니\n이상해요', '', '• 학습내용 칸(3~33행) 중간이나 오른쪽 시수표 사이에는 행을 넣지 마세요. 수업시수(B35) 칸·시수표·시간표 위치가 어긋납니다.\n' +
+                                           '• 제목보다 위(맨 위쪽)에 행을 넣는 것은 괜찮습니다. 잘못 넣었다면 Ctrl+Z로 되돌립니다.'],
         ['hwpx가 예전\n내용 그대로예요', '', '• 시트에 바뀐 내용이 없으면 저장해 둔 파일을 다시 줍니다. 시트를 고친 뒤 다시 누르면 새로 만듭니다.'],
         ['버튼 모양이\n예전 것이에요', '', '• 메뉴 [시트 버튼 새 디자인으로 바꾸기]를 누르면 모든 주차 탭과 이 탭의 버튼이 새 모양으로 바뀝니다.']
       ]
@@ -405,6 +407,15 @@ function mnManualSections_() {
       ]
     }
   ];
+}
+
+function sbFindPeBlocks_(layout, config) {
+  var found = [];
+  (config.specialists || []).forEach(function (sp) {
+    if (found.length || !(sp.peColorMode || ttIsSpecialistPe_(sp))) return;
+    found = layout.specialistsBySubj[ttNorm_(sp.subject)] || [];
+  });
+  return found.length ? found : (layout.specialistsBySubj['체육'] || []);
 }
 
 function sbButtonBlob_(kind) {
@@ -681,7 +692,7 @@ function sbBuildGuideData_(sh, config) {
   });
 
   var currentPeGrid = config.peGrid || getDefaultPeGrid_();
-  var peBlocks = layout.specialistsBySubj['체육'] || [];
+  var peBlocks = sbFindPeBlocks_(layout, config);
   if (peBlocks.length > 0) {
     var bgs = sh.getRange(peBlocks[0].row + 1, peBlocks[0].col + 1, 6, 5).getBackgrounds();
     currentPeGrid = [];
@@ -844,6 +855,10 @@ function ttCleanConfig_(config) {
     });
   });
 
+  var ccWords = { '창체': true };
+  String(config.changcheKeywords || '자율,동아리,진로,창체').split(',').forEach(function (w) {
+    var k = ttNorm_(w); if (k) ccWords[k] = true;
+  });
   var cleanedSpecialists = [];
   var seenSpec = {};
   var seenClassLabel = {};
@@ -860,6 +875,12 @@ function ttCleanConfig_(config) {
     var cLabel = ttNorm_(sp.classLabel) || sn;
     if (seenClassLabel[cLabel]) throw new Error('학급표 입력명이 중복되었습니다: ' + cLabel);
     seenClassLabel[cLabel] = true;
+
+    var labelBase = cLabel.replace(/\([^)]*\)/g, '');
+    if (!currNames[labelBase] && !ccWords[labelBase]) {
+      throw new Error('전담과목 [' + sn + ']의 학급표 입력명 [' + cLabel + ']은 괄호를 뺀 이름(' + labelBase + ')이 교과 시수표에 없어 시수 판정에서 \'확인필요\'가 됩니다.\n' +
+        '예: 체육 시수에 합산하는 보건이면 학급표 입력명을 체육(보)처럼 교과 이름 뒤에 괄호를 붙여 적어 주세요.');
+    }
 
     var parent = ttNorm_(sp.parentSubject);
     if (parent && !currNames[parent]) {
@@ -1657,9 +1678,11 @@ function ttHandleClassCellEdit_(sheet, layout, hit, r, c, newVal, oldVal, config
     var fontColor = specMeta.color || APP_CFG.COLORS.DEFAULT;
     var specBlocks = layout.specialistsBySubj[specSubj] || [];
 
+    var isHomeroomPe = !!specMeta.peColorMode && !ttIsSpecialistPe_(specMeta);
+    var bgKind = '';
     if ((specMeta.peColorMode || ttIsSpecialistPe_(specMeta)) && specBlocks.length > 0) {
       var peCell = sheet.getRange(specBlocks[0].row + 1 + p, specBlocks[0].col + 1 + d);
-      var bgKind = ttClassifyBgColor_(peCell.getBackground());
+      bgKind = ttClassifyBgColor_(peCell.getBackground());
       if (bgKind === 'red') fontColor = APP_CFG.COLORS.PE_RED;
       else if (bgKind === 'blue') fontColor = APP_CFG.COLORS.PE_BLUE;
     }
@@ -1673,7 +1696,11 @@ function ttHandleClassCellEdit_(sheet, layout, hit, r, c, newVal, oldVal, config
       var firstVal = ttGetLayoutVal_(layout, specBlocks[0].row + 1 + p, specBlocks[0].col + 1 + d);
       var existingList = ttParseClassNumList_(firstVal);
 
-      if (existingList.indexOf(clsNum) < 0) {
+      var overCap = false;
+      if (existingList.indexOf(clsNum) < 0 && isHomeroomPe) {
+        if (bgKind && existingList.length >= maxCap) overCap = true;
+        existingList.push(clsNum);
+      } else if (existingList.indexOf(clsNum) < 0) {
 
         while (existingList.length >= maxCap) {
           var evictedCls = existingList.shift();
@@ -1697,6 +1724,14 @@ function ttHandleClassCellEdit_(sheet, layout, hit, r, c, newVal, oldVal, config
         var formatted = ttFormatSpecCell_(sheet, target, existingList, layout.gradePrefix, fontColor);
         ttSetLayoutCell_(layout, sb.row + 1 + p, sb.col + 1 + d, formatted, fontColor);
       });
+      if (overCap) {
+        try {
+          SpreadsheetApp.getActiveSpreadsheet().toast(
+            APP_CFG.DAYS[d] + '요일 ' + (p + 1) + '교시 ' + (bgKind === 'blue' ? '강당' : '운동장') + ' 정원(' + maxCap + '반)을 넘었습니다: ' +
+            existingList.map(function (n) { return layout.gradePrefix + n; }).join('/') +
+            '\n다른 시간으로 옮기거나, 교실 체육이면 체육 표 그 칸의 바탕색을 지워 주세요.', '⚠ 체육 정원 초과', 10);
+        } catch (te) {}
+      }
     }
   } else if (subj.indexOf('동아리') >= 0) {
     cell.setFontColor(APP_CFG.COLORS.DONGARI_PURPLE);
@@ -2108,8 +2143,9 @@ function autoAssignSpecialistTimetable() {
           var fColor = kind === 'blue' ? APP_CFG.COLORS.PE_BLUE : (kind === 'red' ? APP_CFG.COLORS.PE_RED : APP_CFG.COLORS.DEFAULT);
 
           if (cList.length > 0) {
-            var fixedCls = cList[0];
-            if (classGrid[fixedCls]) {
+
+            cList.forEach(function (fixedCls) {
+              if (!classGrid[fixedCls]) return;
               if (!classGrid[fixedCls][p][d]) {
                 classGrid[fixedCls][p][d] = peClassLabel;
                 classValMat[fixedCls][p][d] = peClassLabel;
@@ -2120,7 +2156,7 @@ function autoAssignSpecialistTimetable() {
                 classDirty[fixedCls] = true;
               }
               specBusy[fixedCls][p][d] = true;
-            }
+            });
             peSlots.push({ pbObj: pbObj, p: p, d: d, kind: kind, used: true });
           } else {
             if (!peSlotGrid[p] || (Number(peSlotGrid[p][d]) || 0) <= 0) continue;
@@ -2696,6 +2732,15 @@ function ttRunClassTimetableAssign_(targetCls) {
     }
   });
 
+  var ccWordSet = { '창체': true };
+  String(config.changcheKeywords || '자율,동아리,진로,창체').split(',').forEach(function (w) {
+    var k = ttNorm_(w); if (k) ccWordSet[k] = true;
+  });
+  var ccLabelSet = {};
+  (config.specialists || []).forEach(function (sp) {
+    if (ttNorm_(sp.parentSubject) === '창체') ccLabelSet[ttNorm_(sp.classLabel) || ttNorm_(sp.subject)] = true;
+  });
+
   var generalCounts = {};
   Object.keys(sisu).forEach(function (s) {
     if (fullSpecSubjs[s] || s === '창체') return;
@@ -2727,8 +2772,10 @@ function ttRunClassTimetableAssign_(targetCls) {
       }
     }
 
+    var ccOffset = ttChangcheOffset_(classGrid[cls], allowedPeriods, generalCounts, existingCnt, ccWordSet, ccLabelSet);
+
     Object.keys(generalCounts).forEach(function (subj) {
-      var need = Math.max(0, (generalCounts[subj] || 0) - (existingCnt[subj] || 0));
+      var need = Math.max(0, (generalCounts[subj] || 0) - (existingCnt[subj] || 0) - (ccOffset[subj] || 0));
       for (var k = 0; k < need; k++) {
         if (!blanks.length) break;
         blanks.sort(function (a, b) {
@@ -2961,10 +3008,11 @@ function addNextWeekTab() {
 
     var titleRe = /\(\s*\d{1,2}\.\d{1,2}\.?\s*~\s*\d{1,2}\.\d{1,2}\.?\s*,\s*\d+\s*주\s*\)/;
     var titleText = '(' + (mon.getMonth() + 1) + '.' + mon.getDate() + ' ~ ' + (fri.getMonth() + 1) + '.' + fri.getDate() + ', ' + week + '주)';
+    var headWrites = [];
     for (var r = 0; r <= hr; r++) {
       for (var c = 0; c < maxC; c++) {
         if (!fx[r][c] && typeof vals[r][c] === 'string' && titleRe.test(vals[r][c])) {
-          dst.getRange(r + 1, c + 1).setValue(vals[r][c].replace(titleRe, titleText));
+          headWrites.push({ r: r + 1, c: c + 1, v: vals[r][c].replace(titleRe, titleText) });
         }
       }
     }
@@ -2977,24 +3025,24 @@ function addNextWeekTab() {
         if (!dm) continue;
         var dt = days[APP_CFG.DAYS.indexOf(dm[4])];
         var sep = dm[3].indexOf('\n') >= 0 ? '\n' : dm[3];
-        dst.getRange(r2 + 1, c2 + 1).setValue((dt.getMonth() + 1) + '/' + dt.getDate() + sep + '(' + dm[4] + ')');
+        headWrites.push({ r: r2 + 1, c: c2 + 1, v: (dt.getMonth() + 1) + '/' + dt.getDate() + sep + '(' + dm[4] + ')' });
       }
     }
+    ttWriteCellsBatched_(dst, headWrites);
 
     var maps = ttBuildSpecialistMaps_(config);
     var layout = ttScanLayout_(dst, hr, config);
+    var nwClearA1 = [];
     layout.classes.forEach(function (cb) {
-      var cRng = dst.getRange(cb.row + 1, cb.col + 1, 6, 5);
-      var cVals = cRng.getDisplayValues();
+      var cVals = ttLayoutSlice_(dst, layout, 'vals', cb.row + 1, cb.col + 1, 6, 5);
       for (var p = 0; p < 6; p++) {
         for (var d = 0; d < 5; d++) {
           var sub = ttNormalizeSubject_(cVals[p][d]);
-          if (sub && !maps.byClassLabel[sub]) {
-            cRng.getCell(p + 1, d + 1).clearContent().setFontColor(APP_CFG.COLORS.DEFAULT);
-          }
+          if (sub && !maps.byClassLabel[sub]) nwClearA1.push(nwA1_(cb.row + 1 + p, cb.col + 1 + d));
         }
       }
     });
+    ttClearCellsA1_(dst, nwClearA1);
 
     var hRow = -1, hCol = -1;
     for (var rr = 0; rr < Math.min(maxR, 14) && hRow < 0; rr++) {
@@ -3104,16 +3152,17 @@ function sbClearSpecialistTimetable() {
       .setFontSize(10);
   });
 
+  var clearA1 = [];
   layout.classes.forEach(function (cb) {
-    var rng = sh.getRange(cb.row + 1, cb.col + 1, 6, 5);
-    var vals = rng.getDisplayValues();
+    var vals = ttLayoutSlice_(sh, layout, 'vals', cb.row + 1, cb.col + 1, 6, 5);
     for (var p = 0; p < 6; p++) {
       for (var d = 0; d < 5; d++) {
         var v = ttNormalizeSubject_(vals[p][d]);
-        if (maps.byClassLabel[v]) rng.getCell(p + 1, d + 1).clearContent().setFontColor(APP_CFG.COLORS.DEFAULT);
+        if (maps.byClassLabel[v]) clearA1.push(nwA1_(cb.row + 1 + p, cb.col + 1 + d));
       }
     }
   });
+  ttClearCellsA1_(sh, clearA1);
   SpreadsheetApp.flush();
   ss.toast('전담시간표 내용을 모두 지웠습니다.', '전담 삭제 완료', 4);
 }
@@ -3128,16 +3177,17 @@ function sbClearClassTimetable() {
   var layout = ttScanLayout_(sh, hr, config);
   var maps = ttBuildSpecialistMaps_(config);
 
+  var clearA1 = [];
   layout.classes.forEach(function (cb) {
-    var rng = sh.getRange(cb.row + 1, cb.col + 1, 6, 5);
-    var vals = rng.getDisplayValues();
+    var vals = ttLayoutSlice_(sh, layout, 'vals', cb.row + 1, cb.col + 1, 6, 5);
     for (var p = 0; p < 6; p++) {
       for (var d = 0; d < 5; d++) {
         var v = ttNormalizeSubject_(vals[p][d]);
-        if (!maps.byClassLabel[v]) rng.getCell(p + 1, d + 1).clearContent().setFontColor(APP_CFG.COLORS.DEFAULT);
+        if (v && !maps.byClassLabel[v]) clearA1.push(nwA1_(cb.row + 1 + p, cb.col + 1 + d));
       }
     }
   });
+  ttClearCellsA1_(sh, clearA1);
   SpreadsheetApp.flush();
   ss.toast('일반 학급시간표 내용을 지웠습니다. (전담 수업 칸은 보호됨)', '학급시간표 삭제 완료', 4);
 }
@@ -3236,7 +3286,7 @@ function ttHeaderRow_(sheet) {
 
 function ttReadAuxSpecialistSisu_(sheet, hr) {
   var maxC = Math.min(sheet.getMaxColumns(), 34);
-  if (maxC < 21) return {};
+  if (maxC < 9) return {};
   var vals = sheet.getRange(hr, 8, 5, maxC - 8 + 1).getDisplayValues();
   var sumIdx = -1;
   for (var c = 0; c < vals[0].length; c++) {
@@ -3471,6 +3521,27 @@ function ttReadSisuInfo_(sheet, hr) {
   return { counts: counts, total: total === null ? sum : total };
 }
 
+function ttChangcheOffset_(grid, allowedPeriods, generalCounts, existingCnt, ccWordSet, ccLabelSet) {
+  var extra = 0;
+  for (var d = 0; d < 5; d++) {
+    for (var p = 0; p < allowedPeriods[d]; p++) {
+      var cur = grid[p][d];
+      if (!cur) continue;
+      var base = cur.replace(/\([^)]*\)/g, '');
+      if (base === '자율' || base === '동아리' || base === '진로') continue;
+      if (ccWordSet[base] || ccLabelSet[cur]) extra++;
+    }
+  }
+  var out = {};
+  ['자율', '진로', '동아리'].forEach(function (sub) {
+    var left = Math.max(0, (generalCounts[sub] || 0) - (existingCnt[sub] || 0));
+    var take = Math.min(left, extra);
+    out[sub] = take;
+    extra -= take;
+  });
+  return out;
+}
+
 function ttReadChangcheBreakdown_(sheet, hr) {
   var counts = { '자율': 0, '동아리': 0, '진로': 0 };
   var first = hr + 1;
@@ -3592,7 +3663,8 @@ function ttRestoreSpecialistJudgment_(sheet, sb) {
 }
 
 function sbEnsureSidebarButton_(sh, force) {
-  sbEnsureUpdateButton_(sh, force);
+  var btnRow = ttButtonRow_(sh);
+  sbEnsureUpdateButton_(sh, force, btnRow);
   var hasNew = false;
   sh.getImages().forEach(function (img) {
     var isOurs = false, isNew = false;
@@ -3604,10 +3676,29 @@ function sbEnsureSidebarButton_(sh, force) {
   });
   if (hasNew) return;
   try {
-    var img = sh.insertImage(sbButtonBlob_('open'), 2, ttButtonRow_(sh), 6, 2);
+    var img = sh.insertImage(sbButtonBlob_('open'), 2, btnRow, 6, 2);
     img.setWidth(APP_CFG.BTN_W).setHeight(APP_CFG.BTN_H).assignScript(APP_CFG.OPEN_FN);
     try { img.setAltTextTitle(APP_CFG.OPEN_TITLE); img.setAltTextDescription(APP_CFG.BTN_MARK); } catch (e4) {}
   } catch (err) {}
+}
+
+function ttClearCellsA1_(sheet, a1List) {
+  if (!a1List.length) return;
+  var rl = sheet.getRangeList(a1List);
+  rl.clearContent();
+  rl.setFontColor(APP_CFG.COLORS.DEFAULT);
+}
+
+function ttWriteCellsBatched_(sheet, writes) {
+  writes.sort(function (a, b) { return (a.r - b.r) || (a.c - b.c); });
+  var i = 0;
+  while (i < writes.length) {
+    var j = i;
+    while (j + 1 < writes.length && writes[j + 1].r === writes[i].r && writes[j + 1].c === writes[j].c + 1) j++;
+    var run = writes.slice(i, j + 1).map(function (w) { return w.v; });
+    sheet.getRange(writes[i].r, writes[i].c, 1, run.length).setValues([run]);
+    i = j + 1;
+  }
 }
 
 function nwA1_(row, col) {
@@ -3721,6 +3812,13 @@ function hwpxCheckJudgments_(sheet, config) {
 
       var why = c + 1 < cols ? String(v[r][c + 1]).trim() : '';
       bad.push('• ' + (label || sheet.getRange(top + r, 7 + c).getA1Notation()) + (why ? ' : ' + why : ''));
+    }
+  }
+
+  if (hr > 0) {
+    var b35 = ttEvaluateB35AndMarkC35_(sheet, hr, null);
+    if (b35.hasB35 && !b35.isMatch) {
+      bad.push('• 수업시수(B' + b35.b35Row + ') 합계 ' + b35.b35Sum + '시간 ≠ 실시 합계 ' + b35.sisuTotal + '시간');
     }
   }
   return bad;
@@ -4246,7 +4344,7 @@ function hwpxApplySmallTableShade_(smallTbl, head, allowedPeriods) {
     var pos = head.xml.indexOf(endTag);
     if (pos < 0) return baseId;
     head.xml = head.xml.substring(0, pos) + clone + head.xml.substring(pos);
-    head.xml = head.xml.replace(/(<hh:borderFills\s+itemCnt=")(\d+)(")/, function (s, a, n, b) {
+    head.xml = head.xml.replace(/(<hh:borderFills\b[^>]*\bitemCnt=")(\d+)(")/, function (s, a, n, b) {
       return a + (+n + 1) + b;
     });
     bfMap[newId] = clone;
@@ -4720,7 +4818,7 @@ function hwpxAddCharPr_(head, baseId, height) {
   var pos = xml.indexOf(endTag);
   if (pos < 0) return null;
   xml = xml.substring(0, pos) + clone + xml.substring(pos);
-  xml = xml.replace(/(<hh:charProperties\s+itemCnt=")(\d+)(")/, function (s, a, n, b) { return a + (+n + 1) + b; });
+  xml = xml.replace(/(<hh:charProperties\b[^>]*\bitemCnt=")(\d+)(")/, function (s, a, n, b) { return a + (+n + 1) + b; });
   head.xml = xml;
   head.charPr[newId] = { height: height, color: head.charPr[baseId] ? head.charPr[baseId].color : '' };
   return newId;
@@ -4844,7 +4942,8 @@ function hxText_(node) {
 }
 
 function hxEsc_(s) {
-  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  return String(s).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 function hxClone_(node) { return JSON.parse(JSON.stringify(node)); }
@@ -5015,7 +5114,7 @@ function resetCompleteSystemConfig() {
   Logger.log('모든 설정과 양식 캐시가 초기화되었습니다. 사이드바를 다시 열거나 새로고침해 주세요.');
 }
 
-var APP_VERSION = '2026-12-06.3';
+var APP_VERSION = '2026-12-06.4';
 
 var UPDATE_CFG = {
   REPO: 'KirmaBeatles/weekly-guide-release',
@@ -5161,7 +5260,7 @@ function upGetVersion() {
   return APP_VERSION;
 }
 
-function sbEnsureUpdateButton_(sh, force) {
+function sbEnsureUpdateButton_(sh, force, btnRow) {
   var has = false;
   sh.getImages().forEach(function (img) {
     var ours = false;
@@ -5172,7 +5271,7 @@ function sbEnsureUpdateButton_(sh, force) {
   });
   if (has) return;
   try {
-    var img2 = sh.insertImage(sbButtonBlob_('update'), 2, ttButtonRow_(sh), APP_CFG.BTN_W + 16, 2);
+    var img2 = sh.insertImage(sbButtonBlob_('update'), 2, btnRow || ttButtonRow_(sh), APP_CFG.BTN_W + 16, 2);
     img2.setWidth(130).setHeight(APP_CFG.BTN_H).assignScript(UPDATE_CFG.BTN_FN);
     try { img2.setAltTextTitle('업데이트'); img2.setAltTextDescription(APP_CFG.BTN_MARK); } catch (e3) {}
   } catch (err) {}
@@ -5803,7 +5902,7 @@ var BTN_IMG = {
   ].join('')
 };
 
-var G12_HWPX_VER = '2026-12-06.g12-9';
+var G12_HWPX_VER = '2026-12-06.g12-10';
 
 function hwpxValidateTemplateGrade12_(files) {
   var sec = hwpxFileText_(files, 'Contents/section0.xml');
@@ -6346,7 +6445,19 @@ function hwpxLocatePage1RowsGrade12_(rows) {
     return fallback;
   };
   var prep = find(['준비물'], after, after + 2, after);
-  var home = find(['가정통신', '알림사항', '안내사항', '전달사항'], after, after + 4, after + 1);
+
+  var home = -1;
+  for (var h = after; h <= after + 4 && h < rows.length && home < 0; h++) {
+    var firstTc = hxKids_(rows[h], 'hp:tc')[0];
+    if (firstTc && hwpxIsNoticeLabel_(hwpxCellText_(firstTc))) home = h;
+  }
+  if (home < 0) {
+    for (var h2 = after; h2 <= after + 4 && h2 < txt.length && home < 0; h2++) {
+      if (h2 === prep) continue;
+      if (/가정통신|알림사항|안내사항|전달사항/.test(txt[h2])) home = h2;
+    }
+  }
+  if (home < 0) home = after + 1;
   return { dayRow: p1 - 1, p1: p1, per: per, prep: prep, home: home, sisuFrom: Math.max(prep, home) + 1 };
 }
 
@@ -6701,4 +6812,4 @@ function hwpxFillPage3Grade12_(extTables, data, head, config) {
   });
 }
 
-var G12_BUNDLED_VER = '2026-12-06.g12-9';
+var G12_BUNDLED_VER = '2026-12-06.g12-10';
