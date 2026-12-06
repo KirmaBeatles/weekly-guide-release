@@ -5398,7 +5398,7 @@ function resetCompleteSystemConfig() {
   Logger.log('모든 설정과 양식 캐시가 초기화되었습니다. 사이드바를 다시 열거나 새로고침해 주세요.');
 }
 
-var APP_VERSION = '2026-12-06.13';
+var APP_VERSION = '2026-12-06.14';
 
 var UPDATE_CFG = {
   REPO: 'KirmaBeatles/weekly-guide-release',
@@ -6192,7 +6192,7 @@ var BTN_IMG = {
   ].join('')
 };
 
-var G12_HWPX_VER = '2026-12-06.g12-15';
+var G12_HWPX_VER = '2026-12-06.g12-16';
 
 function hwpxValidateTemplateGrade12_(files) {
   var sec = hwpxFileText_(files, 'Contents/section0.xml');
@@ -6391,9 +6391,7 @@ function hwpxReadWeekGrade12_(sheet, config) {
   var classColors = {};
 
   var sixthPeriod = {};
-  var b35Raw = String(cell(ttGetB35Row_(hr), 2)).trim();
-  if (/^\d{1,4}$/.test(b35Raw)) b35Raw = ('00000' + b35Raw).slice(-5);
-  var b35Digits = /^[0-6]{5}$/.test(b35Raw) ? b35Raw.split('').map(Number) : null;
+  var b35Digits = ttReadB35_(sheet, hr).digits;
   var sixExWords = String((config && config.excludeKeywords) || '방학,휴업,휴일').split(',').map(hwpxNorm_).filter(Boolean);
   var sixExRe = new RegExp('^(' + (sixExWords.length ? sixExWords.map(ttRegexEscape_).join('|') : '휴일') + ')$');
   layout.classes.forEach(function (cb) {
@@ -7621,5 +7619,5 @@ function neisClearLink() {
   return neisGetLinkInfo();
 }
 
-var G12_BUNDLED_VER = '2026-12-06.g12-15';
+var G12_BUNDLED_VER = '2026-12-06.g12-16';
 var NEIS_BUNDLED_VER = '2026-12-06.n4';

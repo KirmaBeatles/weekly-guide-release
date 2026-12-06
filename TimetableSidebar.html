@@ -958,36 +958,42 @@
 
     async function checkNeisDeploy_(info) {
       const box = document.getElementById('neisDeploy');
-      if (!box) return;
-      box.textContent = '';
-      box.style.color = '';
-      if (!info || !info.url) return;
-      box.textContent = '웹앱 연결 확인 중…';
+      if (box) { box.textContent = ''; box.style.color = ''; }
+      if (!info || !info.url) return null;
+      if (box) box.textContent = '웹앱 연결 확인 중…';
+      let res;
       try {
         const r = await runGas('neisCheckDeployed');
-        box.textContent = r.message || '';
-        box.style.color = (r.reachable && r.sameFile && r.upToDate) ? 'var(--green)' : 'var(--red)';
+        res = { ok: !!(r.reachable && r.sameFile && r.upToDate), message: r.message || '' };
       } catch (e) {
-        box.textContent = '웹앱 연결을 확인하지 못했습니다.';
-        box.style.color = 'var(--red)';
+        res = { ok: false, message: '웹앱 연결을 확인하지 못했습니다.' };
       }
+      if (box) {
+        box.textContent = res.message;
+        box.style.color = res.ok ? 'var(--green)' : 'var(--red)';
+      }
+      return res;
     }
 
     async function handleNeisSave() {
       if (APP_STATE.isBusy) return;
       const url = document.getElementById('neisUrl').value;
       setBusy(true, '웹앱 주소 저장 중...');
+      let info;
       try {
-        const info = await runGas('neisSaveLink', url);
-        document.getElementById('neisUrl').value = info.url || '';
-        renderNeisLinkCard_(info);
-        setBusy(false);
-        alert('웹앱 주소를 저장했습니다.');
-        checkNeisDeploy_(info);
+        info = await runGas('neisSaveLink', url);
       } catch (e) {
         setBusy(false);
         alert(e.message);
+        return;
       }
+      document.getElementById('neisUrl').value = info.url || '';
+      renderNeisLinkCard_(info);
+
+      setBusy(true, '웹앱 연결 확인 중...');
+      const chk = await checkNeisDeploy_(info);
+      setBusy(false);
+      alert('웹앱 주소를 저장했습니다.' + (chk ? '\n\n' + (chk.ok ? '✓ ' : '⚠ ') + chk.message : ''));
     }
 
     async function handleNeisClear() {
