@@ -3842,7 +3842,7 @@ function makeWeeklyHwpx() {
   }
   var bad = hwpxCheckJudgments_(sheet, config);
   if (bad.length) {
-    throw new Error('아직 시간표가 완성되지 않았습니다.\n아래 항목이 불일치입니다. 모두 \'일치\'가 되면 다시 눌러 주세요.\n\n' + bad.join('\n'));
+    throw new Error('아직 시간표가 완성되지 않았습니다.\n아래 항목의 판정이 \'일치\'가 아닙니다. 모두 \'일치\'가 되면 다시 눌러 주세요.\n\n' + bad.join('\n'));
   }
   var tpl = hwpxLoadTemplate_(ss);
   if (!tpl) {
