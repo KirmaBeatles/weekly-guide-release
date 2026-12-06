@@ -5324,7 +5324,7 @@ function resetCompleteSystemConfig() {
   Logger.log('모든 설정과 양식 캐시가 초기화되었습니다. 사이드바를 다시 열거나 새로고침해 주세요.');
 }
 
-var APP_VERSION = '2026-12-06.9';
+var APP_VERSION = '2026-12-06.10';
 
 var UPDATE_CFG = {
   REPO: 'KirmaBeatles/weekly-guide-release',
@@ -5334,8 +5334,9 @@ var UPDATE_CFG = {
   OPTIONAL_NOTE: '※ 업데이트는 선택입니다. 지금 사용하는 데 문제가 없거나, Apps Script를 다루기 어려우시면 업데이트하지 않으셔도 됩니다.',
   FALLBACK_SINCE: '2026-11-26.1',
   LEFTOVER_MSG: '예전에 따로 있던 1~2학년 hwpx 코드 파일이 남아 있어 새 코드와 겹칩니다. [확장 프로그램] → [Apps Script] 왼쪽 목록에서 그 파일(저학년_hwpx · g12 · Grade12Hwpx 같은 이름)의 ⋮ → [삭제]를 누른 뒤 새로고침(F5)해 주세요.',
+  LEFTOVER_NEIS_MSG: '예전에 따로 붙여 둔 나이스 연동 코드 파일이 남아 있어 새 코드와 겹칩니다. [Apps Script] 왼쪽 목록에서 그 파일(나이스연동 같은 이름)의 ⋮ → [삭제]를 누른 뒤, [배포] → [배포 관리] → 연필 → 버전 "새 버전" → [배포]를 해 주세요.',
   FILE_LABELS: {
-    'Code': '메인 코드 (Code.gs — 배포본에는 1~2학년 hwpx 코드도 들어 있음)',
+    'Code': '메인 코드 (Code.gs — 배포본에는 1~2학년 hwpx·나이스 연동 코드도 들어 있음)',
     'Grade12Hwpx': '1~2학년 hwpx 코드 (편집기에서 예전 g12 · 저학년 이름의 파일)',
     'TimetableSidebar': '도구 창 화면 (TimetableSidebar.html)',
     'appsscript': '권한 설정 (appsscript.json — 안 보이면 ⚙ 프로젝트 설정 → "appsscript.json 매니페스트 파일 표시" 체크)'
@@ -5451,10 +5452,15 @@ function upGetFileText(path) {
 }
 
 function upWarnLeftoverFiles_() {
-  if (typeof G12_BUNDLED_VER === 'undefined' || typeof G12_HWPX_VER === 'undefined') return false;
-  if (G12_BUNDLED_VER === G12_HWPX_VER) return false;
+  var msgs = [];
+
+  if (typeof G12_BUNDLED_VER !== 'undefined' && typeof G12_HWPX_VER !== 'undefined' &&
+      G12_BUNDLED_VER !== G12_HWPX_VER) msgs.push(UPDATE_CFG.LEFTOVER_MSG);
+  if (typeof NEIS_BUNDLED_VER !== 'undefined' && typeof NEIS_CFG !== 'undefined' &&
+      NEIS_BUNDLED_VER !== NEIS_CFG.VER) msgs.push(UPDATE_CFG.LEFTOVER_NEIS_MSG);
+  if (!msgs.length) return false;
   try {
-    SpreadsheetApp.getActiveSpreadsheet().toast(UPDATE_CFG.LEFTOVER_MSG, '⚠ 예전 코드 파일을 지워 주세요', 30);
+    SpreadsheetApp.getActiveSpreadsheet().toast(msgs.join('\n'), '⚠ 예전 코드 파일을 지워 주세요', 30);
   } catch (e) {}
   return true;
 }
@@ -7045,4 +7051,448 @@ function hwpxFillPage3Grade12_(extTables, data, head, config) {
   });
 }
 
+var NEIS_CFG = {
+  APP: 'weekly-guide-neis',
+  API: 1,
+  URL_PROP: 'NEIS_WEBAPP_URL',
+  PERIODS: 6,
+  VER: '2026-12-06.n1'
+};
+
+function doGet(e) {
+  var p = (e && e.parameter) || {};
+  var hasQuery = !!(p.action || p.week || p.gid || p.sheet || p['class']);
+  if (!hasQuery) return neisLandingPage_();
+
+  var out;
+  try {
+    var action = String(p.action || '').toLowerCase();
+    if (action === 'ping') out = neisPing_();
+    else if (action === 'meta') out = neisMeta_();
+    else if (action === 'current') out = neisCurrentWeek_();
+    else if (!action || action === 'timetable') out = neisTimetable_(p);
+    else throw new Error('알 수 없는 요청입니다: ' + p.action);
+    out.ok = true;
+  } catch (err) {
+    out = { ok: false, error: String(err && err.message ? err.message : err) };
+  }
+  out.app = NEIS_CFG.APP;
+  out.api = NEIS_CFG.API;
+  return ContentService.createTextOutput(JSON.stringify(out))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function neisLandingPage_() {
+  var title = '';
+  try { title = SpreadsheetApp.getActiveSpreadsheet().getName(); } catch (e) {}
+  var esc = function (s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  };
+  var html =
+    '<div style="font-family:\'Malgun Gothic\',sans-serif;max-width:560px;margin:40px auto;padding:0 16px;line-height:1.7;color:#1f2937">' +
+    '<h2 style="color:#14365d;margin-bottom:6px">나이스 시간표 자동 입력시스템 연결 주소</h2>' +
+    (title ? '<p style="margin:0 0 14px;color:#6b7280">연결된 시트: <b>' + esc(title) + '</b></p>' : '') +
+    '<p>이 주소는 나이스 입력기가 시간표를 읽어 가는 주소입니다. 여기서는 할 일이 없습니다.</p>' +
+    '<p>나이스에 로그인하면 오른쪽에 뜨는 입력기 창의 <b>[연결 주소]</b> 칸에 ' +
+    '지금 이 화면의 주소(…/exec 까지)를 붙여 넣고 <b>[연결 확인]</b>을 눌러 주세요.</p>' +
+    '<p style="color:#6b7280;font-size:13px">프로그램 개발자 : 교사 백천재</p></div>';
+  return HtmlService.createHtmlOutput(html).setTitle('나이스 시간표 자동 입력시스템');
+}
+
+function neisState_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var installed = !!PropertiesService.getDocumentProperties().getProperty(APP_CFG.PROP_KEY);
+  return { ss: ss, installed: installed, config: loadAppConfig_() };
+}
+
+function neisRequireInstalled_() {
+  var st = neisState_();
+  if (!st.installed) {
+    throw new Error('이 시트는 아직 주간학습안내 설치 전입니다. 시트의 도구 창에서 [설정 저장 및 주간학습안내 탭 설치]를 먼저 해 주세요.');
+  }
+  return st;
+}
+
+function neisFileKey_(ss) {
+  var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, ss.getId());
+  var out = '';
+  for (var i = 0; i < 6; i++) {
+    out += ('0' + ((bytes[i] + 256) % 256).toString(16)).slice(-2);
+  }
+  return out;
+}
+
+function neisPing_() {
+  var st = neisState_();
+  var out = {
+    title: st.ss.getName(),
+    fileKey: neisFileKey_(st.ss),
+    installed: st.installed
+  };
+  if (st.installed) {
+    out.grade = Number(st.config.grade);
+    out.semester = Number(st.config.semester);
+    out.classCount = Number(st.config.classCount);
+  }
+  return out;
+}
+
+function neisMeta_() {
+  var st = neisRequireInstalled_();
+  var cfg = st.config;
+  var words = function (s) {
+    return String(s || '').split(',').map(function (x) { return ttNorm_(x); }).filter(Boolean);
+  };
+  return {
+    title: st.ss.getName(),
+    fileKey: neisFileKey_(st.ss),
+    installed: true,
+    grade: Number(cfg.grade),
+    semester: Number(cfg.semester),
+    classCount: Number(cfg.classCount),
+    schoolName: String(cfg.schoolName || ''),
+    periods: NEIS_CFG.PERIODS,
+    weeks: neisWeekList_(st.ss, cfg),
+    curriculum: (cfg.curriculum || []).map(function (c) { return ttNorm_(c.subject); }),
+    specialists: (cfg.specialists || []).map(function (sp) {
+      var sn = ttNorm_(sp.subject);
+      return {
+        subject: sn,
+        classLabel: ttNorm_(sp.classLabel) || sn,
+        parentSubject: ttNorm_(sp.parentSubject),
+        placeOnly: !!sp.peColorMode,
+        homeroom: !!sp.homeroomNeis
+      };
+    }),
+    changcheWords: words(cfg.changcheKeywords),
+    excludeWords: words(cfg.excludeKeywords)
+  };
+}
+
+function neisCurrentWeek_() {
+  var st = neisRequireInstalled_();
+  var weeks = neisWeekList_(st.ss, st.config);
+
+  var parts = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-M-d-u').split('-');
+  var y = Number(parts[0]), m = Number(parts[1]), d = Number(parts[2]), u = Number(parts[3]);
+
+  var diff = (u === 6) ? 2 : (u === 7 ? 1 : 1 - u);
+  var targetMon = neisIso_(new Date(y, m - 1, d + diff, 12, 0, 0));
+
+  var matched = weeks.filter(function (w) { return w.mon === targetMon; })[0] || null;
+  return {
+    targetMon: targetMon,
+    gid: matched ? matched.gid : null,
+    sheetName: matched ? matched.sheetName : null
+  };
+}
+
+function neisTimetable_(p) {
+  var st = neisRequireInstalled_();
+  var cfg = st.config;
+  var weeks = neisWeekList_(st.ss, cfg);
+  var target = null;
+
+  if (p.gid) {
+    target = weeks.filter(function (w) { return String(w.gid) === String(p.gid); })[0] || null;
+    if (!target) throw new Error('그 주차 탭을 찾지 못했습니다. 입력기에서 [새로고침]을 눌러 주차 목록을 다시 받아 주세요.');
+  } else if (p.sheet) {
+    target = weeks.filter(function (w) { return w.sheetName === String(p.sheet); })[0] || null;
+    if (!target) throw new Error('"' + p.sheet + '" 탭을 찾지 못했습니다.');
+  } else {
+    var wk = parseInt(p.week, 10);
+    if (!(wk >= 1)) throw new Error('주차가 올바르지 않습니다.');
+    var same = weeks.filter(function (w) { return w.week === wk; });
+
+    target = neisPickWeekTab_(same, wk, cfg);
+    if (!target) throw new Error(wk + '주차 탭이 아직 없습니다. 시트에서 [다음주 추가]로 먼저 만들어 주세요.');
+  }
+
+  var sh = st.ss.getSheetByName(target.sheetName);
+  var hr = sh ? ttHeaderRow_(sh) : -1;
+  if (hr < 0) throw new Error('"' + target.sheetName + '" 탭에서 주간학습안내 표를 찾지 못했습니다.');
+  var layout = ttScanLayout_(sh, hr, cfg);
+  if (!layout.classes.length) throw new Error('"' + target.sheetName + '" 탭에서 학급시간표를 찾지 못했습니다.');
+  var ctx = neisBuildResolveCtx_(cfg);
+
+  var out = {
+    week: target.week,
+    sheetName: target.sheetName,
+    gid: target.gid,
+    mon: target.mon
+  };
+
+  var clsParam = String(p['class'] == null ? '' : p['class']).trim().toLowerCase();
+  var headSource;
+
+  if (clsParam === 'all') {
+    out.cls = 'all';
+    out.classes = {};
+    out.missing = [];
+    var count = Number(cfg.classCount) || layout.classes.length;
+    for (var c = 1; c <= count; c++) {
+      var one = neisReadClassBlock_(layout, String(c), ctx);
+      if (one) out.classes[String(c)] = { grid: one.grid, info: one.info };
+      else out.missing.push(String(c));
+      if (one && !headSource) headSource = one;
+    }
+    if (!headSource) throw new Error('"' + target.sheetName + '" 탭에서 학급시간표를 찾지 못했습니다.');
+  } else {
+    var cls = parseInt(clsParam, 10);
+    if (!(cls >= 1 && cls <= 15)) throw new Error('반 번호가 올바르지 않습니다.');
+    var blk = neisReadClassBlock_(layout, String(cls), ctx);
+    if (!blk) throw new Error('"' + target.sheetName + '" 탭에서 ' + cls + '반 시간표를 찾지 못했습니다.');
+    out.cls = cls;
+    out.grid = blk.grid;
+    out.info = blk.info;
+    headSource = blk;
+  }
+
+  var headCheck = neisCompareHeads_(headSource.heads, target.dates);
+  out.matchedBy = headCheck.mismatch ? 'title' : 'dates';
+  if (headCheck.mismatch) {
+    out.warn = '탭 이름의 날짜와 시간표 머리글의 날짜가 다릅니다. 시트를 확인해 주세요.';
+  }
+  out.days = APP_CFG.DAYS.map(function (d, i) {
+    var parts = target.dates[i].split('-');
+    return {
+      day: d,
+      date: Number(parts[1]) + '/' + Number(parts[2]),
+      iso: target.dates[i],
+      head: headSource.heads[i]
+    };
+  });
+  return out;
+}
+
+function neisPickWeekTab_(same, wk, cfg) {
+  if (!same || !same.length) return null;
+  var m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(String((cfg && cfg.firstDate) || ''));
+  if (!m) return same[same.length - 1];
+  var start = Number(cfg.startWeek) || 1;
+  var first = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0);
+  var back = (first.getDay() + 6) % 7;
+  var expMon = new Date(first.getFullYear(), first.getMonth(), first.getDate() - back + 7 * (wk - start), 12, 0, 0);
+  var dist = function (w) {
+    var q = String(w.mon).split('-');
+    return Math.abs(new Date(Number(q[0]), Number(q[1]) - 1, Number(q[2]), 12, 0, 0) - expMon);
+  };
+  var best = same.slice().sort(function (a, b) { return dist(a) - dist(b); })[0];
+  return dist(best) <= 70 * 86400000 ? best : null;
+}
+
+function neisWeekList_(ss, config) {
+  var list = [];
+  ss.getSheets().forEach(function (sh) {
+    if (sh.isSheetHidden()) return;
+    var nm = sh.getName();
+    if (nm.charAt(0) === '_') return;
+    var m = /^\s*(\d+)\s*주/.exec(nm);
+    if (!m) return;
+    var dates = neisWeekDates_(sh, nm, config);
+    if (!dates) return;
+    list.push({
+      week: Number(m[1]),
+      sheetName: nm,
+      gid: sh.getSheetId(),
+      mon: dates[0],
+      dates: dates
+    });
+  });
+  list.sort(function (a, b) {
+    if (a.mon !== b.mon) return a.mon < b.mon ? -1 : 1;
+    return a.week - b.week;
+  });
+  return list;
+}
+
+function neisWeekDates_(sh, name, config) {
+  var md = null;
+  var pw = hwpxParseWeek_(name);
+  if (pw) md = { m: pw.m1, d: pw.d1 };
+  if (!md) md = neisFirstHeadDate_(sh, config);
+  if (!md) return null;
+
+  var mon = neisMondayOf_(md.m, md.d, config);
+  var out = [];
+  for (var i = 0; i < 5; i++) {
+    out.push(neisIso_(new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i, 12, 0, 0)));
+  }
+  return out;
+}
+
+function neisFirstHeadDate_(sh, config) {
+  var hr = ttHeaderRow_(sh);
+  if (hr < 0) return null;
+  var layout = ttScanLayout_(sh, hr, config);
+  if (!layout.classes.length) return null;
+  var cb = layout.classes[0];
+  var m = /(\d{1,2})\s*\/\s*(\d{1,2})/.exec(ttGetLayoutVal_(layout, cb.row, cb.col + 1));
+  return m ? { m: Number(m[1]), d: Number(m[2]) } : null;
+}
+
+function neisMondayOf_(month, day, config) {
+  var base = ttYearForMonth_(config, month);
+  var years = [base, base + 1, base - 1];
+  var pick = null;
+  for (var i = 0; i < years.length && !pick; i++) {
+    var dt = new Date(years[i], month - 1, day, 12, 0, 0);
+    if (dt.getMonth() !== month - 1) continue;
+    var dow = dt.getDay();
+    if (dow >= 1 && dow <= 5) pick = dt;
+  }
+  if (!pick) pick = new Date(base, month - 1, day, 12, 0, 0);
+  var back = (pick.getDay() + 6) % 7;
+  return new Date(pick.getFullYear(), pick.getMonth(), pick.getDate() - back, 12, 0, 0);
+}
+
+function neisIso_(dt) {
+  var two = function (n) { return (n < 10 ? '0' : '') + n; };
+  return dt.getFullYear() + '-' + two(dt.getMonth() + 1) + '-' + two(dt.getDate());
+}
+
+function neisCompareHeads_(heads, dates) {
+  var match = 0, mismatch = 0;
+  (heads || []).forEach(function (h, i) {
+    var m = /(\d{1,2})\s*\/\s*(\d{1,2})/.exec(String(h || ''));
+    if (!m || !dates[i]) return;
+    var parts = dates[i].split('-');
+    if (Number(m[1]) === Number(parts[1]) && Number(m[2]) === Number(parts[2])) match++;
+    else mismatch++;
+  });
+  return { match: match, mismatch: mismatch };
+}
+
+function neisReadClassBlock_(layout, cls, ctx) {
+  var cb = layout.classesByNum[String(cls)];
+  if (!cb) return null;
+  var tidy = function (s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); };
+
+  var heads = [];
+  for (var d0 = 0; d0 < 5; d0++) heads.push(tidy(ttGetLayoutVal_(layout, cb.row, cb.col + 1 + d0)));
+
+  var grid = [], info = [];
+  for (var p = 0; p < NEIS_CFG.PERIODS; p++) {
+    var gRow = [], iRow = [];
+    for (var d = 0; d < 5; d++) {
+      var text = tidy(ttGetLayoutVal_(layout, cb.row + 1 + p, cb.col + 1 + d));
+      gRow.push(text);
+      iRow.push(neisResolveCell_(text, ctx));
+    }
+    grid.push(gRow);
+    info.push(iRow);
+  }
+  return { heads: heads, grid: grid, info: info };
+}
+
+function neisBuildResolveCtx_(config) {
+  var words = function (s) {
+    return String(s || '').split(',').map(function (x) { return ttNorm_(x); }).filter(Boolean);
+  };
+  var cur = {};
+  (config.curriculum || []).forEach(function (c) {
+    var sn = ttNorm_(c.subject);
+    if (sn) cur[sn] = true;
+  });
+  var byLabel = {};
+  var labels = [];
+  (config.specialists || []).forEach(function (sp) {
+    var sn = ttNorm_(sp.subject);
+    var cl = ttNorm_(sp.classLabel) || sn;
+    if (cl && !byLabel[cl]) { byLabel[cl] = sp; labels.push(cl); }
+  });
+  var cc = {};
+  words(config.changcheKeywords || '자율,동아리,진로,창체').forEach(function (w) { cc[w] = true; });
+  var ex = {};
+  words(config.excludeKeywords || '방학,휴업,휴일').forEach(function (w) { ex[w] = true; });
+  return { cur: cur, byLabel: byLabel, labels: labels, cc: cc, ex: ex };
+}
+
+function neisFindSpecialist_(norm, ctx) {
+  if (ctx.byLabel[norm]) return ctx.byLabel[norm];
+  var m = /^([^(]+)\(([^)]+)\)$/.exec(norm);
+  if (!m) return null;
+  for (var i = 0; i < ctx.labels.length; i++) {
+    var lm = /^([^(]+)\(([^)]+)\)$/.exec(ctx.labels[i]);
+    if (!lm || lm[1] !== m[1]) continue;
+    if (lm[2].indexOf(m[2]) === 0 || m[2].indexOf(lm[2]) === 0) return ctx.byLabel[ctx.labels[i]];
+  }
+  return null;
+}
+
+function neisResolveCell_(raw, ctx) {
+  var norm = ttNorm_(raw);
+  if (!norm) return { kind: 'empty' };
+
+  var sp = neisFindSpecialist_(norm, ctx);
+  var spec = sp ? ttNorm_(sp.subject) : '';
+  var cln = norm.replace(/\([^)]*\)/g, '');
+
+  if (!cln) return { kind: 'unknown', subject: '', spec: spec };
+  if (ctx.ex[cln]) return { kind: 'skip' };
+
+  var ccArea = function () {
+    return /동아리/.test(norm) ? '동아리' : (/진로/.test(norm) ? '진로' : '자율');
+  };
+  if (ctx.cc[cln]) return { kind: 'changche', subject: '창체', area: ccArea(), word: cln, spec: spec };
+
+  var subject = '';
+  var parent = sp ? ttNorm_(sp.parentSubject) : '';
+  if (parent) {
+    subject = parent;
+  } else if (ctx.cur[cln]) {
+    subject = cln;
+  } else if (sp) {
+    subject = ttNorm_(sp.subject);
+  } else {
+    var m = /^([^(]+)\(([^)]*)\)$/.exec(norm);
+    var tagArea = m ? ({ '바': '바생', '슬': '슬생', '즐': '즐생' })[m[2]] : '';
+    if (tagArea && ctx.cur[tagArea]) subject = tagArea;
+  }
+
+  if (subject === '창체') return { kind: 'changche', subject: '창체', area: ccArea(), word: cln, spec: spec };
+  if (!subject) return { kind: 'unknown', subject: cln, spec: spec };
+  return { kind: 'subject', subject: subject, spec: spec };
+}
+
+function neisGetLinkInfo() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var props = PropertiesService.getDocumentProperties();
+  var config = loadAppConfig_();
+  return {
+    url: props.getProperty(NEIS_CFG.URL_PROP) || '',
+    fileKey: neisFileKey_(ss),
+    installed: !!props.getProperty(APP_CFG.PROP_KEY),
+    grade: Number(config.grade) || 0,
+    title: ss.getName(),
+    app: NEIS_CFG.APP
+  };
+}
+
+function neisNormalizeUrl_(url) {
+  var u = String(url || '').trim().replace(/[?#].*$/, '');
+  if (!u) throw new Error('웹앱 주소를 붙여 넣어 주세요.');
+  if (/\/dev$/.test(u)) {
+    throw new Error('/dev 로 끝나는 주소는 시험용이라 다른 선생님은 쓸 수 없습니다.\n[배포] → [새 배포]로 만든 /exec 로 끝나는 주소를 붙여 넣어 주세요.');
+  }
+  if (!/^https:\/\/script\.google\.com\/(?:a\/macros\/[^\/]+|macros)\/s\/[A-Za-z0-9_-]+\/exec$/.test(u)) {
+    throw new Error('웹앱 주소 모양이 아닙니다.\nhttps://script.google.com/macros/s/…/exec 처럼 생긴 주소를 붙여 넣어 주세요.');
+  }
+  return u;
+}
+
+function neisSaveLink(url) {
+  var u = neisNormalizeUrl_(url);
+  PropertiesService.getDocumentProperties().setProperty(NEIS_CFG.URL_PROP, u);
+  return neisGetLinkInfo();
+}
+
+function neisClearLink() {
+  PropertiesService.getDocumentProperties().deleteProperty(NEIS_CFG.URL_PROP);
+  return neisGetLinkInfo();
+}
+
 var G12_BUNDLED_VER = '2026-12-06.g12-14';
+var NEIS_BUNDLED_VER = '2026-12-06.n1';
