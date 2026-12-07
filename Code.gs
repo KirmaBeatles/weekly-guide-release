@@ -3213,6 +3213,8 @@ function addNextWeekTab() {
     if (!dstRule.b35Invalid) ttApplyNoClassBackgrounds_(dst, layout, dstRule.periods, config);
 
     protectAllSheets(dst);
+
+    if (typeof neisForgetCurrentWeek_ === 'function') neisForgetCurrentWeek_();
     sbEnsureSidebarButton_(dst);
     SpreadsheetApp.flush();
     var doneMsg = '\'' + nextName + '\' 탭을 생성했습니다. ([시간표 도구 열기] 버튼이 안 보이면 새로고침(F5))';
@@ -5398,7 +5400,7 @@ function resetCompleteSystemConfig() {
   Logger.log('모든 설정과 양식 캐시가 초기화되었습니다. 사이드바를 다시 열거나 새로고침해 주세요.');
 }
 
-var APP_VERSION = '2026-12-06.14';
+var APP_VERSION = '2026-12-07.1';
 
 var UPDATE_CFG = {
   REPO: 'KirmaBeatles/weekly-guide-release',
@@ -7128,7 +7130,9 @@ var NEIS_CFG = {
   API: 1,
   URL_PROP: 'NEIS_WEBAPP_URL',
   PERIODS: 6,
-  VER: '2026-12-06.n4'
+  CUR_CACHE_KEY: 'neis_current_week',
+  CUR_CACHE_SEC: 21600,
+  VER: '2026-12-06.n5'
 };
 
 function doGet(e) {
@@ -7245,21 +7249,52 @@ function neisMeta_() {
 }
 
 function neisCurrentWeek_() {
+  var targetMon = neisTargetMonday_();
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+
+  var hit = neisCachedCurrentWeek_(ss, targetMon);
+  if (hit) return hit;
+
   var st = neisRequireInstalled_();
   var weeks = neisWeekList_(st.ss, st.config);
+  var matched = weeks.filter(function (w) { return w.mon === targetMon; })[0] || null;
+  var out = {
+    targetMon: targetMon,
+    gid: matched ? matched.gid : null,
+    sheetName: matched ? matched.sheetName : null
+  };
+  if (matched) {
+    try {
+      CacheService.getScriptCache().put(NEIS_CFG.CUR_CACHE_KEY, JSON.stringify(out), NEIS_CFG.CUR_CACHE_SEC);
+    } catch (e) {}
+  }
+  return out;
+}
+
+function neisTargetMonday_() {
 
   var parts = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-M-d-u').split('-');
   var y = Number(parts[0]), m = Number(parts[1]), d = Number(parts[2]), u = Number(parts[3]);
 
   var diff = (u === 6) ? 2 : (u === 7 ? 1 : 1 - u);
-  var targetMon = neisIso_(new Date(y, m - 1, d + diff, 12, 0, 0));
+  return neisIso_(new Date(y, m - 1, d + diff, 12, 0, 0));
+}
 
-  var matched = weeks.filter(function (w) { return w.mon === targetMon; })[0] || null;
-  return {
-    targetMon: targetMon,
-    gid: matched ? matched.gid : null,
-    sheetName: matched ? matched.sheetName : null
-  };
+function neisCachedCurrentWeek_(ss, targetMon) {
+  var raw = null;
+  try { raw = CacheService.getScriptCache().get(NEIS_CFG.CUR_CACHE_KEY); } catch (e) { return null; }
+  if (!raw) return null;
+  var c;
+  try { c = JSON.parse(raw); } catch (e) { return null; }
+  if (!c || c.targetMon !== targetMon || c.gid == null) return null;
+  var sh = null;
+  try { sh = ss.getSheetById(Number(c.gid)); } catch (e) { sh = null; }
+  if (!sh || sh.getName() !== c.sheetName || sh.isSheetHidden()) return null;
+  return { targetMon: c.targetMon, gid: c.gid, sheetName: c.sheetName, cached: true };
+}
+
+function neisForgetCurrentWeek_() {
+  try { CacheService.getScriptCache().remove(NEIS_CFG.CUR_CACHE_KEY); } catch (e) {}
 }
 
 function neisTimetable_(p) {
@@ -7620,4 +7655,4 @@ function neisClearLink() {
 }
 
 var G12_BUNDLED_VER = '2026-12-06.g12-16';
-var NEIS_BUNDLED_VER = '2026-12-06.n4';
+var NEIS_BUNDLED_VER = '2026-12-06.n5';
